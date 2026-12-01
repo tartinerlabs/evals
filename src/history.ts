@@ -48,6 +48,45 @@ export function passAt1(
   };
 }
 
+type Scored = { task: { id: string }; setup: { id: string }; status: string };
+
+// Regressions from a baseline to a candidate experiment run, for each setup
+// that ran in both: a lower pass@1, or a task whose pass rate fell. A task that
+// had scored attempts in the baseline but none in the candidate (every attempt
+// errored) counts as a regression too.
+export function regressions(
+  baseline: readonly Scored[],
+  candidate: readonly Scored[],
+) {
+  const found: string[] = [];
+  const percent = (rate: number) => `${(rate * 100).toFixed(1)}%`;
+  const bySetup = (attempts: readonly Scored[]) =>
+    Map.groupBy(attempts, ({ setup }) => setup.id);
+  const before = bySetup(baseline);
+  for (const [setup, after] of bySetup(candidate)) {
+    const was = before.get(setup);
+    if (!was) continue;
+    const old = passAt1(was).rate;
+    const now = passAt1(after).rate;
+    if (old !== undefined && (now === undefined || now < old))
+      found.push(
+        `${setup}: pass@1 ${percent(old)} → ${now === undefined ? "unavailable" : percent(now)}`,
+      );
+    const tasks = (attempts: readonly Scored[]) =>
+      Map.groupBy(attempts, ({ task }) => task.id);
+    const latest = tasks(after);
+    for (const [task, attempts] of tasks(was)) {
+      const oldRate = passAt1(attempts).rate;
+      const newRate = passAt1(latest.get(task) ?? []).rate;
+      if (oldRate !== undefined && (newRate === undefined || newRate < oldRate))
+        found.push(
+          `${setup} / ${task}: ${percent(oldRate)} → ${newRate === undefined ? "unavailable" : percent(newRate)}`,
+        );
+    }
+  }
+  return found;
+}
+
 export function runDirectory(root: string, id: string) {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))
     throw new Error("Invalid run ID");

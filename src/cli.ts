@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Experiment } from "./config.ts";
 import { local } from "./docker.ts";
-import { listRecords, passAt1, runDirectory } from "./history.ts";
+import { listRecords, passAt1, regressions, runDirectory } from "./history.ts";
 import { report } from "./report.ts";
 import { type Record, run } from "./runner.ts";
 
@@ -177,6 +177,18 @@ async function main() {
             ),
           })),
         );
+      }
+      if (extra) {
+        const of = (id: string) =>
+          records.filter(({ experimentRunId }) => experimentRunId === id);
+        const found = regressions(of(argument), of(extra));
+        if (found.length) {
+          console.log(
+            `Regressions from ${argument.slice(0, 8)} (baseline) to ${extra.slice(0, 8)}:`,
+          );
+          for (const line of found) console.log(`  ${line}`);
+          process.exitCode = 1;
+        } else console.log("No regressions against the baseline.");
       }
       return;
     }

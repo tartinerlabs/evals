@@ -1,3 +1,4 @@
+import { passAt1 } from "./history.ts";
 import type { Record } from "./runner.ts";
 
 type Point = {
@@ -206,12 +207,204 @@ ${legend(rate)}
 <table><thead><tr><th>Started</th><th>Run</th><th>Setup</th><th>Model · reasoning · harness</th><th class="n">Pass/scored</th><th class="n">Fail</th><th class="n">Timeout</th><th class="n">Error</th><th class="n">Running</th><th class="n">Median time</th><th class="n">Cost</th></tr></thead><tbody>${rows.reverse().join("")}</tbody></table></section>`;
 }
 
+const scoredStatuses = ["pass", "fail", "timeout"];
+
+// One benchmark section per experiment and protocol: every run in it covered
+// the same tasks with the same snapshots, verifiers and limits, so pass@1 is
+// comparable across runs and setups.
+function benchmark(records: Record[], protocol: (record: Record) => string) {
+  const runs = [
+    ...Map.groupBy(records, ({ experimentRunId }) => experimentRunId).values(),
+  ]
+    .map((attempts) => ({
+      id: attempts[0].experimentRunId,
+      startedAt: attempts.map(({ startedAt }) => startedAt).sort()[0],
+      attempts,
+    }))
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const setups = [...new Set(records.map(({ setup }) => setup.id))].sort();
+  const tasks = [...new Set(records.map(({ task }) => task.id))].sort();
+  const color = (id: string) => {
+    const index = setups.indexOf(id);
+    return index < slots ? index + 1 : 0;
+  };
+  const days = runs.map(({ startedAt }) => startedAt.slice(5, 10));
+  const labels =
+    new Set(days).size < days.length
+      ? runs.map(({ startedAt }) => startedAt.slice(5, 16).replace("T", " "))
+      : days;
+  const trend: Series[] = setups.map((id) => ({
+    id,
+    color: color(id),
+    points: [],
+  }));
+  // Latest run of each setup, and the run before it, for the leaderboard and
+  // regression flags.
+  const latest = new Map<string, { index: number; attempts: Record[] }[]>();
+  runs.forEach((run, index) => {
+    const tips: string[] = [run.startedAt.slice(0, 16).replace("T", " ")];
+    for (const [s, id] of setups.entries()) {
+      const attempts = run.attempts.filter(({ setup }) => setup.id === id);
+      if (!attempts.length) continue;
+      latest.set(
+        id,
+        [...(latest.get(id) ?? []), { index, attempts }].slice(-2),
+      );
+      const score = passAt1(attempts);
+      if (score.rate === undefined) continue;
+      const value = score.rate * 100;
+      tips.push(
+        `${id}: ${value.toFixed(1)}% (${score.scoredTasks}/${score.tasks} tasks scored)`,
+      );
+      trend[s].points.push({ run: index, value, tip: "" });
+    }
+    for (const { points } of trend)
+      for (const point of points)
+        if (point.run === index) point.tip = tips.join("\n");
+  });
+  const taskRate = (attempts: Record[], task: string) => {
+    const scored = attempts.filter(
+      (attempt) =>
+        attempt.task.id === task && scoredStatuses.includes(attempt.status),
+    );
+    return scored.length
+      ? {
+          pass: scored.filter(({ status }) => status === "pass").length,
+          scored: scored.length,
+        }
+      : undefined;
+  };
+  const board = setups
+    .flatMap((id) => {
+      const history = latest.get(id);
+      if (!history) return [];
+      const current = history[history.length - 1];
+      const previous = history.length > 1 ? history[0] : undefined;
+      return [
+        {
+          id,
+          current,
+          previous,
+          rate: passAt1(current.attempts).rate,
+          before: previous && passAt1(previous.attempts).rate,
+        },
+      ];
+    })
+    .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+  const bars = board
+    .map(({ id, rate, before, current }) => {
+      const value = rate === undefined ? 0 : rate * 100;
+      const delta =
+        rate !== undefined && before !== undefined
+          ? (rate - before) * 100
+          : undefined;
+      const change =
+        delta === undefined || Math.abs(delta) < 0.05
+          ? ""
+          : `<span class="${delta < 0 ? "down" : "up"}">${delta < 0 ? "▼" : "▲"} ${Math.abs(delta).toFixed(1)} pts</span>`;
+      const { model, harness, harnessVersion, reasoning } =
+        current.attempts[0].setup;
+      return `<div class="bar"><div class="label"><span class="key s${color(id)}"></span>${html(id)}<small>${html(`${model} · ${reasoning} · ${harness} ${harnessVersion}`)}</small></div><div class="track"><div class="fill s${color(id)}" style="width:${value}%"></div></div><div class="n">${rate === undefined ? "—" : `${value.toFixed(1)}%`} ${change}</div></div>`;
+    })
+    .join("");
+  const cell = (rate?: { pass: number; scored: number }, before?: number) => {
+    if (!rate) return `<td class="cell empty">—</td>`;
+    const share = rate.pass / rate.scored;
+    const flag =
+      before === undefined || share === before
+        ? ""
+        : share < before
+          ? ` <span class="down" title="was ${(before * 100).toFixed(0)}%">▼</span>`
+          : ` <span class="up" title="was ${(before * 100).toFixed(0)}%">▲</span>`;
+    return `<td class="cell" style="--share:${(share * 100).toFixed(0)}%">${rate.pass}/${rate.scored}${flag}</td>`;
+  };
+  const matrix = tasks
+    .map(
+      (task) =>
+        `<tr><td>${html(task)}</td>${board
+          .map(({ current, previous }) => {
+            const before = previous && taskRate(previous.attempts, task);
+            return cell(
+              taskRate(current.attempts, task),
+              before && before.pass / before.scored,
+            );
+          })
+          .join("")}</tr>`,
+    )
+    .join("");
+  const regressions = board.reduce(
+    (count, { current, previous }) =>
+      count +
+      tasks.filter((task) => {
+        const now = taskRate(current.attempts, task);
+        const before = previous && taskRate(previous.attempts, task);
+        return (
+          now && before && now.pass / now.scored < before.pass / before.scored
+        );
+      }).length,
+    0,
+  );
+  return `<section class="overview"><h2>Benchmark: ${html(records[0].experimentId)} <small>${tasks.length} task${tasks.length === 1 ? "" : "s"} · ${setups.length} setup${setups.length === 1 ? "" : "s"} · ${runs.length} experiment run${runs.length === 1 ? "" : "s"} · runner v${html(records[0].runnerVersion)} · protocol ${html(hash(protocol, records))}</small></h2>
+<h3>pass@1 by setup <small>latest run of each setup; change vs that setup's previous run</small></h3>
+<div class="bars">${bars}</div>
+${legend(trend)}
+${chart("pass@1 over time (mean of per-task pass rates; execution errors excluded)", labels, trend, 100, (v) => `${v}%`)}
+<h3>Per-task results <small>pass/scored attempts in each setup's latest run${regressions ? ` · <span class="down">${regressions} task regression${regressions === 1 ? "" : "s"}</span>` : ""}</small></h3>
+<table class="matrix"><thead><tr><th>Task</th>${board.map(({ id }) => `<th class="n"><span class="key s${color(id)}"></span>${html(id)}</th>`).join("")}</tr></thead><tbody>${matrix}</tbody></table></section>`;
+}
+
+function hash(protocol: (record: Record) => string, records: Record[]) {
+  let value = 0;
+  for (const character of benchmarkKey(protocol, records[0], records))
+    value = (Math.imul(value, 31) + character.charCodeAt(0)) | 0;
+  return (value >>> 0).toString(16).padStart(8, "0").slice(0, 7);
+}
+
+// Key of the run's full protocol: the experiment plus the sorted per-task
+// protocols of every task the experiment run covered.
+function benchmarkKey(
+  protocol: (record: Record) => string,
+  record: Record,
+  records: Record[],
+) {
+  return JSON.stringify([
+    record.experimentId,
+    [
+      ...new Set(
+        records
+          .filter(
+            ({ experimentRunId }) => experimentRunId === record.experimentRunId,
+          )
+          .map(protocol),
+      ),
+    ].sort(),
+  ]);
+}
+
 export function report(
   records: Record[],
   protocol: (record: Record) => string,
 ) {
   const groups = [...Map.groupBy(records, protocol).values()].sort((a, b) =>
     a[0].task.id.localeCompare(b[0].task.id),
+  );
+  const byRun = Map.groupBy(records, ({ experimentRunId }) => experimentRunId);
+  const benchmarks = [
+    ...Map.groupBy(records, (record) =>
+      benchmarkKey(protocol, record, byRun.get(record.experimentRunId) ?? []),
+    ).values(),
+  ].sort((a, b) =>
+    (
+      b
+        .map(({ startedAt }) => startedAt)
+        .sort()
+        .at(-1) ?? ""
+    ).localeCompare(
+      a
+        .map(({ startedAt }) => startedAt)
+        .sort()
+        .at(-1) ?? "",
+    ),
   );
   const light = [
     "#2a78d6",
@@ -249,9 +442,15 @@ figure{margin:0}figcaption{color:var(--ink2);font-size:13px;margin-bottom:4px}sv
 .legend{display:flex;flex-wrap:wrap;gap:16px;list-style:none;padding:0;margin:0 0 8px;color:var(--ink2);font-size:13px}
 .key{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px;vertical-align:-1px}
 table{border-collapse:collapse;width:100%;margin-top:16px;font-size:13px}th{text-align:left;color:var(--ink2);font-weight:500}th,td{padding:6px 10px;border-bottom:1px solid var(--grid);white-space:nowrap}.n{text-align:right;font-variant-numeric:tabular-nums}
+h3{font-size:14px;margin:20px 0 8px}.part{margin-top:40px}.overview{border-width:2px}
+.bars{display:grid;gap:6px}.bar{display:grid;grid-template-columns:minmax(180px,280px) 1fr 140px;gap:12px;align-items:center}.label small{display:block;margin-left:16px;font-size:11px}
+.track{height:14px;background:var(--grid);border-radius:4px;overflow:hidden}.fill{height:100%;background:var(--c);border-radius:4px}
+.up{color:#1baf7a;font-weight:500}.down{color:#e34948;font-weight:500}
+.matrix{width:auto}.cell{text-align:center;font-variant-numeric:tabular-nums;background:color-mix(in srgb,#1baf7a var(--share,0%),#e34948 calc(100% - var(--share,0%)));background-clip:padding-box;color:#fff;border:2px solid var(--surface)}.cell.empty{background:none;color:var(--muted)}.cell .up,.cell .down{color:inherit}
 #tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;white-space:pre;box-shadow:0 4px 16px rgba(0,0,0,.12);display:none}
 </style></head><body><h1>Coding-agent eval report</h1><p class="meta">Generated ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC from ${records.length} attempts. Each section groups runs that share a task, starting snapshot, verifier and time limits, so their numbers are comparable.</p>
-${groups.length ? groups.map(section).join("") : "<p>No runs recorded.</p>"}
+${benchmarks.map((group) => benchmark(group, protocol)).join("")}
+${groups.length ? `<h2 class="part">Per-task history</h2>${groups.map(section).join("")}` : "<p>No runs recorded.</p>"}
 <div id="tip"></div><script>
 const tip=document.getElementById("tip");
 document.addEventListener("pointerover",e=>{const m=e.target.closest(".mark");if(!m){tip.style.display="none";return}tip.textContent=m.dataset.tip;tip.style.display="block"});

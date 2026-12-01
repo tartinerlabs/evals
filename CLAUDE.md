@@ -24,7 +24,7 @@ docker pull node:26.14.0-bookworm-slim             # image used by the smoke exp
 pnpm eval:smoke                                    # zero API calls; expect 2 pass + 2 fail
 pnpm eval:run experiments/<name>.ts                # loads .env if present; may incur API cost
 pnpm eval:list | eval:show <run-id> | eval:export <run-id>
-pnpm eval:compare <experiment-run-id> [<other-experiment-run-id>]
+pnpm eval:compare <baseline-run-id> [<candidate-run-id>]  # with two IDs, exits 1 on any regression
 pnpm eval:promptfoo <run-id>                       # replays scored statuses through promptfoo's echo provider
 ```
 
@@ -41,7 +41,7 @@ pnpm eval:promptfoo <run-id>                       # replays scored statuses thr
   5. Status: `timeout` if agent or any check timed out; `error` for thrown failures (non-zero harness exit, verifier exit 125/126/127, bad patch); otherwise `pass` only if ≥1 check and all checks pass (`outcome()` in `history.ts`).
 - `src/docker.ts` — `local()` (sync spawn, throws on non-zero) and `container()` (hardened `docker create` + `start --attach`: `--cap-drop ALL`, `no-new-privileges`, pids limit, default `--network none`). Only env var _names_ listed in `setup.env` are forwarded, and they must exist in `process.env`; `EVAL_MODEL` / `EVAL_REASONING` are injected by the runner. Logs are capped at 1 MiB.
 - `src/history.ts` — on-disk store at `.eval-data/runs/<uuid>/run.json` (atomic write via rename, mode 0600) plus artifact files (`agent.*.log`, `check-<id>.*.log`, `solution.patch`). Records are written as `running` first, then overwritten on completion; artifacts are created with `wx` so they never overwrite. `runDirectory()` enforces UUID format to block path traversal.
-- `src/cli.ts` — `compare` refuses to mix runs whose task lists differ, or whose per-task "protocol" differs (task id/version/prompt/criteria/timeouts, starter + verifier hashes, verifier image, check list, `runnerVersion`). It reports pass@1 (`passAt1()` in `history.ts`: mean of per-task pass rates, errors excluded) and a per-task table when there are several tasks. Bump `runnerVersion` in `runner.ts` when changing scoring semantics so old and new runs aren't compared.
+- `src/cli.ts` — `compare` refuses to mix runs whose task lists differ, or whose per-task "protocol" differs (task id/version/prompt/criteria/timeouts, starter + verifier hashes, verifier image, check list, `runnerVersion`). It reports pass@1 (`passAt1()` in `history.ts`: mean of per-task pass rates, errors excluded) and a per-task table when there are several tasks. With two runs, `regressions()` in `history.ts` makes it exit 1 when any shared setup's pass@1 or per-task pass rate dropped. Bump `runnerVersion` in `runner.ts` when changing scoring semantics so old and new runs aren't compared.
 - `scripts/capture-patch.sh` — reference adapter copied into harness images: runs the harness command, then writes `git diff --binary` against the starting commit to `/submission/solution.patch`.
 - `datasets/<task>/v<N>/` — `starter/` (agent-visible snapshot) and `checks/` (hidden verifier tests). Keep reference fixes and hidden tests out of `starter/`. Bump task `version` when prompt/snapshot/criteria change and verifier `version` when checks change.
 
