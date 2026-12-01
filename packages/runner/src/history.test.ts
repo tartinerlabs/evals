@@ -2,14 +2,17 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import type { Record } from "./config.ts";
 import {
   createRun,
   listRecords,
   outcome,
   passAt1,
+  protocol,
   regressions,
   runDirectory,
   saveRecord,
+  strip,
 } from "./history.ts";
 
 test("two attempts remain readable and an existing ID cannot be reused", async () => {
@@ -83,4 +86,50 @@ test("regressions flag lower pass rates for setups in both runs", () => {
       attempt("x", "b", "fail"),
     ]),
   ).toEqual(["x: pass@1 100.0% → 50.0%", "x / b: 100.0% → 0.0%"]);
+});
+
+test("strip hides prompt text but keeps protocols comparable", () => {
+  const attempt = (prompt: string) =>
+    ({
+      prompt,
+      starterHash: "s",
+      verifierHash: "v",
+      verifierImage: "i",
+      runnerVersion: "2",
+      task: {
+        id: "t",
+        version: "1",
+        prompt,
+        acceptanceCriteria: ["secret criterion"],
+        timeoutMs: 1,
+        verifier: { version: "1", timeoutMs: 1, checks: [] },
+      },
+    }) as unknown as Record;
+  const a = strip(attempt("secret prompt"));
+  const serialized = JSON.stringify(a);
+  expect(serialized).not.toContain("secret");
+  expect(a.prompt).toMatch(/^sha256:[0-9a-f]{64}$/);
+  expect(protocol(a)).toBe(protocol(strip(attempt("secret prompt"))));
+  expect(protocol(a)).not.toBe(protocol(strip(attempt("other prompt"))));
+});
+
+test("strip keeps older records without a top-level prompt comparable", () => {
+  const current = {
+    prompt: "secret prompt",
+    starterHash: "s",
+    verifierHash: "v",
+    verifierImage: "i",
+    runnerVersion: "2",
+    task: {
+      id: "t",
+      version: "1",
+      prompt: "secret prompt",
+      acceptanceCriteria: [],
+      timeoutMs: 1,
+      verifier: { version: "1", timeoutMs: 1, checks: [] },
+    },
+  } as unknown as Record;
+  const older = { ...current, prompt: undefined } as unknown as Record;
+  expect(strip(older).prompt).toBeUndefined();
+  expect(protocol(strip(older))).toBe(protocol(strip(current)));
 });

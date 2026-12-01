@@ -14,49 +14,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import type { Experiment, Setup, Task } from "./config.ts";
+import type { Experiment, Record, Task, Usage } from "./config.ts";
 import { container, imageId, local, type ProcessResult } from "./docker.ts";
 import { createRun, outcome, saveRecord } from "./history.ts";
-
-type Usage = {
-  inputTokens?: number;
-  outputTokens?: number;
-  reasoningTokens?: number;
-  cost?: { usd: number; kind: "actual" | "estimated" };
-  humanInterventions?: string[];
-};
-
-type Status = "running" | "pass" | "fail" | "timeout" | "error";
-
-export type Record = {
-  id: string;
-  experimentId: string;
-  experimentRunId: string;
-  type: "coding-agent";
-  startedAt: string;
-  finishedAt?: string;
-  attempt: number;
-  status: Status;
-  task: Task;
-  prompt: string;
-  setup: Setup;
-  runnerVersion: string;
-  starterHash: string;
-  verifierHash: string;
-  agentImage: string;
-  verifierImage: string;
-  durationMs?: number;
-  agent?: Omit<ProcessResult, "stdout" | "stderr">;
-  assertions: {
-    id: string;
-    exitCode: number | null;
-    durationMs: number;
-    status: "pass" | "fail" | "timeout";
-  }[];
-  usage?: Usage;
-  error?: string;
-  artifacts: string[];
-};
 
 function validate(experiment: Experiment) {
   const { tasks, setups, repeats } = experiment;

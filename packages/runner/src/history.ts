@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Record } from "./config.ts";
 
 export async function saveRecord(directory: string, data: unknown) {
   const temporary = join(directory, "run.json.tmp");
@@ -116,4 +118,45 @@ export async function listRecords<T extends object>(
       }),
   );
   return results.flatMap((item) => (item ? [item.record] : []));
+}
+
+// Attempts share a protocol when their scores are comparable: same task text,
+// snapshot, verifier, budgets and scoring version.
+export function protocol(record: Record) {
+  const { task, starterHash, verifierHash, verifierImage, runnerVersion } =
+    record;
+  return JSON.stringify([
+    task.id,
+    task.version,
+    record.prompt ?? task.prompt,
+    task.acceptanceCriteria,
+    task.timeoutMs,
+    starterHash,
+    verifierHash,
+    verifierImage,
+    task.verifier.version,
+    task.verifier.timeoutMs,
+    task.verifier.checks,
+    runnerVersion,
+  ]);
+}
+
+const hash = (value: string) =>
+  `sha256:${createHash("sha256").update(value).digest("hex")}`;
+
+// Copy of a record safe to upload: prompt and acceptance-criteria text become
+// hashes, so equal prompts still give equal protocols.
+export function strip(record: Record): Record {
+  return {
+    ...record,
+    // Older records have no top-level prompt; protocol() falls back to task.prompt.
+    prompt: record.prompt === undefined ? record.prompt : hash(record.prompt),
+    task: {
+      ...record.task,
+      prompt: hash(record.task.prompt),
+      acceptanceCriteria: [
+        hash(JSON.stringify(record.task.acceptanceCriteria)),
+      ],
+    },
+  };
 }

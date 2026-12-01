@@ -1,11 +1,21 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Experiment } from "./config.ts";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/neon-http";
+import type { Experiment, Record } from "./config.ts";
 import { local } from "./docker.ts";
-import { listRecords, passAt1, regressions, runDirectory } from "./history.ts";
+import {
+  listRecords,
+  passAt1,
+  protocol,
+  regressions,
+  runDirectory,
+  strip,
+} from "./history.ts";
 import { report } from "./report.ts";
-import { type Record, run } from "./runner.ts";
+import { run } from "./runner.ts";
+import { runs } from "./schema.ts";
 
 const data = resolve(".eval-data");
 const history = join(data, "runs");
@@ -213,30 +223,49 @@ async function main() {
       await projectToPromptfoo(record);
       return;
     }
+    case "push": {
+      const url = process.env.DATABASE_URL;
+      if (!url) throw new Error("Set DATABASE_URL (vercel env pull)");
+      // The runs table comes from Drizzle migrations: pnpm db:migrate.
+      const records = (await listRecords<Record>(history)).filter(
+        ({ experimentRunId }) => !argument || experimentRunId === argument,
+      );
+      if (argument && !records.length)
+        throw new Error(`No attempts for experiment run ${argument}`);
+      const finished = records.filter(({ status }) => status !== "running");
+      if (finished.length)
+        await drizzle({ connection: url, casing: "snake_case" })
+          .insert(runs)
+          .values(
+            finished.map(strip).map((record) => ({
+              id: record.id,
+              experimentRunId: record.experimentRunId,
+              experimentId: record.experimentId,
+              taskId: record.task.id,
+              setupId: record.setup.id,
+              model: record.setup.model,
+              status: record.status,
+              startedAt: new Date(record.startedAt),
+              record,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: runs.id,
+            set: {
+              status: sql.raw(`excluded.${runs.status.name}`),
+              record: sql.raw(`excluded.${runs.record.name}`),
+            },
+          });
+      console.log(
+        `Pushed ${finished.length} attempts; skipped ${records.length - finished.length} still running`,
+      );
+      return;
+    }
     default:
       throw new Error(
-        "Available commands: run, list, show, compare, export, report, promptfoo",
+        "Available commands: run, list, show, compare, export, report, push, promptfoo",
       );
   }
-}
-
-function protocol(record: Record) {
-  const { task, starterHash, verifierHash, verifierImage, runnerVersion } =
-    record;
-  return JSON.stringify([
-    task.id,
-    task.version,
-    record.prompt ?? task.prompt,
-    task.acceptanceCriteria,
-    task.timeoutMs,
-    starterHash,
-    verifierHash,
-    verifierImage,
-    task.verifier.version,
-    task.verifier.timeoutMs,
-    task.verifier.checks,
-    runnerVersion,
-  ]);
 }
 
 function setupLabel(record: Record, includeExperiment: boolean) {

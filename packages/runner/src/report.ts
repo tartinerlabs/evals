@@ -1,5 +1,5 @@
+import type { Record } from "./config.ts";
 import { passAt1 } from "./history.ts";
-import type { Record } from "./runner.ts";
 
 type Point = {
   run: number;

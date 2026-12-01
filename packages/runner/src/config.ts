@@ -1,3 +1,5 @@
+import type { ProcessResult } from "./docker.ts";
+
 export type Command = readonly [string, ...string[]];
 
 export type Setup = {
@@ -36,4 +38,44 @@ export type Experiment = {
   repeats: number;
   tasks: readonly Task[];
   setups: readonly Setup[];
+};
+
+export type Usage = {
+  inputTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+  cost?: { usd: number; kind: "actual" | "estimated" };
+  humanInterventions?: string[];
+};
+
+export type Status = "running" | "pass" | "fail" | "timeout" | "error";
+
+export type Record = {
+  id: string;
+  experimentId: string;
+  experimentRunId: string;
+  type: "coding-agent";
+  startedAt: string;
+  finishedAt?: string;
+  attempt: number;
+  status: Status;
+  task: Task;
+  prompt: string;
+  setup: Setup;
+  runnerVersion: string;
+  starterHash: string;
+  verifierHash: string;
+  agentImage: string;
+  verifierImage: string;
+  durationMs?: number;
+  agent?: Omit<ProcessResult, "stdout" | "stderr">;
+  assertions: {
+    id: string;
+    exitCode: number | null;
+    durationMs: number;
+    status: "pass" | "fail" | "timeout";
+  }[];
+  usage?: Usage;
+  error?: string;
+  artifacts: string[];
 };
