@@ -1,0 +1,35 @@
+{
+  "name": "@tartinerlabs/evals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "biome check . && tsc",
+    "test": "vitest run src",
+    "eval:smoke": "node src/cli.ts run experiments/smoke.ts",
+    "eval:run": "node --env-file-if-exists=.env src/cli.ts run",
+    "eval:list": "node src/cli.ts list",
+    "eval:show": "node src/cli.ts show",
+    "eval:compare": "node src/cli.ts compare",
+    "eval:export": "node src/cli.ts export",
+    "eval:promptfoo": "node src/cli.ts promptfoo"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "24.19.4",
+    "promptfoo": "0.126.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.25.1",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "26.14.0",
+      "onFail": "download"
+    }
+  }
+}

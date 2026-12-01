@@ -1,0 +1,6 @@
+node_modules/
+.eval-data/
+.env
+.env.*
+!.env.example
+*.local.ts
