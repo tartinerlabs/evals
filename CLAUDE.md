@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A local benchmark runner for coding agents: it runs a **model + harness** setup in Docker against a task's starting snapshot, captures the patch it submits, and scores it with deterministic verifier commands. README.md is the user-facing guide (adapter contract, metrics.json format, data handling) — read it before changing runner behavior.
+
+## Commands
+
+pnpm only (`devEngines` pins pnpm 12.25.1 and Node 26.14.0). There is no build step: Node runs the `.ts` sources directly via type stripping, so `tsconfig.json` uses `erasableSyntaxOnly` — no enums, namespaces, or parameter properties, and imports must use the `.ts` extension.
+
+```sh
+pnpm check                                         # biome check . && tsc (typecheck only, noEmit)
+pnpm test                                          # vitest run src
+pnpm exec vitest run src/history.test.ts -t "<test name>"   # single test
+pnpm exec biome check --write .                    # apply formatting/import ordering
+```
+
+Eval CLI (`src/cli.ts`; needs a local Docker daemon):
+
+```sh
+docker pull node:26.14.0-bookworm-slim             # image used by the smoke experiment
+pnpm eval:smoke                                    # zero API calls; expect 2 pass + 2 fail
+pnpm eval:run experiments/<name>.ts                # loads .env if present; may incur API cost
+pnpm eval:list | eval:show <run-id> | eval:export <run-id>
+pnpm eval:compare <experiment-run-id> [<other-experiment-run-id>]
+pnpm eval:promptfoo <run-id>                       # replays scored statuses through promptfoo's echo provider
+```
+
+`eval:run` exits 1 only on `error`/`timeout`; a failing patch is a valid result.
+
+## Architecture
+
+- `src/config.ts` — the `Experiment` / `Task` / `Setup` types. Experiment files in `experiments/` default-export an `Experiment` (`satisfies Experiment`). `*.local.ts` files are gitignored and hold real-harness configs; `agent.example.ts` is the template.
+- `src/runner.ts` — `run()` drives everything:
+  1. `validate()` the experiment (lowercase unique IDs, full 40/64-char commit SHA, timeouts within Node timer range).
+  2. Resolve image tags to local image IDs (`docker image inspect`; containers use `--pull never`).
+  3. Materialize the starter once into a temp `prepare-*` dir under `.eval-data/` — either a `fixture` directory copy or `git archive` of a commit — and copy the verifier checks dir; hash both (`starterHash`, `verifierHash`).
+  4. For each repeat × setup, `attempt()`: copy baseline into a fresh `git init` repo (hooks and global/system git config disabled), run the agent container with `/workspace` (rw) and `/submission` mounted and the prompt + acceptance criteria on stdin, read `/submission/metrics.json` (optional) and `/submission/solution.patch` (size-limited, no symlinks), apply the patch to a *separate* copy, then run each check in the verifier image with `/workspace` and `/checks` read-only and network off.
+  5. Status: `timeout` if agent or any check timed out; `error` for thrown failures (non-zero harness exit, verifier exit 125/126/127, bad patch); otherwise `pass` only if ≥1 check and all checks pass (`outcome()` in `history.ts`).
+- `src/docker.ts` — `local()` (sync spawn, throws on non-zero) and `container()` (hardened `docker create` + `start --attach`: `--cap-drop ALL`, `no-new-privileges`, pids limit, default `--network none`). Only env var *names* listed in `setup.env` are forwarded, and they must exist in `process.env`; `EVAL_MODEL` / `EVAL_REASONING` are injected by the runner. Logs are capped at 1 MiB.
+- `src/history.ts` — on-disk store at `.eval-data/runs/<uuid>/run.json` (atomic write via rename, mode 0600) plus artifact files (`agent.*.log`, `check-<id>.*.log`, `solution.patch`). Records are written as `running` first, then overwritten on completion; artifacts are created with `wx` so they never overwrite. `runDirectory()` enforces UUID format to block path traversal.
+- `src/cli.ts` — `compare` refuses to mix runs whose "protocol" differs (task id/version/prompt/criteria/timeouts, starter + verifier hashes, verifier image, check list, `runnerVersion`). Bump `runnerVersion` in `runner.ts` when changing scoring semantics so old and new runs aren't compared.
+- `scripts/capture-patch.sh` — reference adapter copied into harness images: runs the harness command, then writes `git diff --binary` against the starting commit to `/submission/solution.patch`.
+- `datasets/<task>/v<N>/` — `starter/` (agent-visible snapshot) and `checks/` (hidden verifier tests). Keep reference fixes and hidden tests out of `starter/`. Bump task `version` when prompt/snapshot/criteria change and verifier `version` when checks change.
+
+`.eval-data/`, `.env*` (except `.env.example`), and `*.local.ts` are gitignored and may contain proprietary prompts, patches, or credentials.
