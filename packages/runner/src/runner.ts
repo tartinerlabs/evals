@@ -17,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Experiment, Record, Task, Usage } from "./config.ts";
 import { container, imageId, local, type ProcessResult } from "./docker.ts";
 import { createRun, outcome, saveRecord } from "./history.ts";
+import { sandbox, sandboxImage } from "./sandbox.ts";
 
 function validate(experiment: Experiment) {
   const { tasks, setups, repeats } = experiment;
@@ -202,6 +203,7 @@ async function logs(
 }
 
 async function attempt(
+  exec: typeof container,
   baseline: string,
   checks: string,
   directory: string,
@@ -239,7 +241,7 @@ async function attempt(
       "-qm",
       "Starting snapshot",
     ]);
-    const agentResult = await container({
+    const agentResult = await exec({
       image: record.agentImage,
       command: record.setup.command,
       timeoutMs: record.task.timeoutMs,
@@ -252,7 +254,7 @@ async function attempt(
       input: record.prompt,
       mounts: [
         { source: agent, target: "/workspace" },
-        { source: submitted, target: "/submission" },
+        { source: submitted, target: "/submission", output: true },
       ],
     });
     record.agent = {
@@ -288,7 +290,7 @@ async function attempt(
       });
     }
     for (const check of record.task.verifier.checks) {
-      const result = await container({
+      const result = await exec({
         image: record.verifierImage,
         command: check.command,
         timeoutMs: record.task.verifier.timeoutMs,
@@ -331,9 +333,12 @@ export async function run(
 ): Promise<Record[]> {
   validate(experiment);
   const experimentRunId = randomUUID();
+  const runtime = experiment.runtime ?? "docker";
+  const [exec, resolveImage] =
+    runtime === "sandbox" ? [sandbox, sandboxImage] : [container, imageId];
   const setups = experiment.setups.map((setup) => ({
     setup,
-    agentImage: imageId(setup.image),
+    agentImage: resolveImage(setup.image),
   }));
   await mkdir(dirname(root), { recursive: true, mode: 0o700 });
   const preparation = await mkdtemp(join(dirname(root), "prepare-"));
@@ -359,7 +364,7 @@ export async function run(
         checks,
         starterHash,
         verifierHash,
-        verifierImage: imageId(task.verifier.image),
+        verifierImage: resolveImage(task.verifier.image),
         prompt: [
           task.prompt,
           "",
@@ -384,6 +389,7 @@ export async function run(
             prompt: shared.prompt,
             setup,
             runnerVersion: "2",
+            runtime,
             starterHash: shared.starterHash,
             verifierHash: shared.verifierHash,
             agentImage,
@@ -396,7 +402,13 @@ export async function run(
           await saveRecord(directory, record);
           const started = performance.now();
           try {
-            record.status = await attempt(baseline, checks, directory, record);
+            record.status = await attempt(
+              exec,
+              baseline,
+              checks,
+              directory,
+              record,
+            );
           } catch (error) {
             record.status = "error";
             record.error =

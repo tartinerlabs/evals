@@ -33,9 +33,13 @@ export type Task = {
   timeoutMs: number;
 };
 
+export type Runtime = "docker" | "sandbox";
+
 export type Experiment = {
   id: string;
   repeats: number;
+  // Where attempts run: the local Docker daemon (default) or Vercel Sandbox.
+  runtime?: Runtime;
   tasks: readonly Task[];
   setups: readonly Setup[];
 };
@@ -63,6 +67,7 @@ export type Record = {
   prompt: string;
   setup: Setup;
   runnerVersion: string;
+  runtime?: Runtime;
   starterHash: string;
   verifierHash: string;
   agentImage: string;

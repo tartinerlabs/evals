@@ -29,16 +29,43 @@ export type ProcessResult = {
   stderr: string;
 };
 
-export async function container(options: {
+export type ContainerOptions = {
   image: string;
   command: Command;
   timeoutMs: number;
-  mounts: readonly { source: string; target: string; readOnly?: boolean }[];
+  // `output` mounts are copied back to `source` after the run where the
+  // runtime has no bind mounts (Sandbox); Docker bind mounts are live.
+  mounts: readonly {
+    source: string;
+    target: string;
+    readOnly?: boolean;
+    output?: boolean;
+  }[];
   network?: "none" | "bridge";
   env?: readonly string[];
   values?: { EVAL_MODEL: string; EVAL_REASONING: string };
   input?: string;
-}): Promise<ProcessResult> {
+};
+
+// Names of forwarded host variables, checked the same way for every runtime.
+export function forwarded(names: readonly string[] = []): string[] {
+  for (const name of names) {
+    if (
+      !/^[A-Z_][A-Z0-9_]*$/.test(name) ||
+      name.startsWith("EVAL_") ||
+      !process.env[name]
+    ) {
+      throw new Error(
+        `Missing or invalid harness environment variable ${name}`,
+      );
+    }
+  }
+  return [...names];
+}
+
+export async function container(
+  options: ContainerOptions,
+): Promise<ProcessResult> {
   const args = [
     "create",
     "--interactive",
@@ -63,18 +90,7 @@ export async function container(options: {
       `type=bind,source=${source},target=${target}${readOnly ? ",readonly" : ""}`,
     );
   }
-  for (const name of options.env ?? []) {
-    if (
-      !/^[A-Z_][A-Z0-9_]*$/.test(name) ||
-      name.startsWith("EVAL_") ||
-      !process.env[name]
-    ) {
-      throw new Error(
-        `Missing or invalid harness environment variable ${name}`,
-      );
-    }
-    args.push("--env", name);
-  }
+  for (const name of forwarded(options.env)) args.push("--env", name);
   for (const [name, value] of Object.entries(options.values ?? {})) {
     args.push("--env", `${name}=${value}`);
   }
@@ -130,7 +146,7 @@ export async function container(options: {
   }
 }
 
-function logBuffer() {
+export function logBuffer() {
   const chunks: Buffer[] = [];
   const limit = 1024 * 1024;
   let length = 0;

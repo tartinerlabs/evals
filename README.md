@@ -79,6 +79,16 @@ Use `actual` only for billing-backed values. Omit unavailable fields. Usage come
 
 The benchmark mounts a fresh writable agent checkout and submission directory. The harness sees only those host mounts. In a live setup, bridge networking allows the agent to reach its provider and other network destinations. Supply scoped credentials and use a benchmark-safe harness configuration. The verifier gets no harness credentials, never mounts the submission directory, and applies the patch to a separate copy. Use trusted verifier commands and treat candidate code as untrusted when designing tests.
 
+## Running in Vercel Sandbox
+
+Set `runtime: "sandbox"` on an experiment to run each agent and verifier command in its own [Vercel Sandbox](https://vercel.com/docs/sandbox) microVM instead of the local Docker daemon. Everything else, including scoring and history, stays the same.
+
+1. Link the project (`vercel link`) and run `vercel env pull` so `.env.local` holds `VERCEL_OIDC_TOKEN`, which the SDK uses to authenticate. The token expires after 12 hours. `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, and `VERCEL_PROJECT_ID` work in its place.
+2. Push the harness and verifier images to Vercel Container Registry with `vercel vcr build docker . <name>:<tag> --push`, building for `linux/amd64`. Reference each by digest (`<name>@sha256:<digest>`), so the record names the exact image. Tags are rejected. Images need `sh`, `tar`, `find`, and `cp`.
+3. Run `pnpm eval:run experiments/<name>.ts` as usual.
+
+Each command gets a fresh, non-persistent sandbox that is stopped afterwards, so no snapshot keeps the starter, patch, or logs. The runner uploads the mounted directories as tarballs and copies the top-level files of `/submission` back. Commands run as root from `/workspace`, as they do in Docker, so configuration baked into `/root` is found. `network: "none"` maps to a deny-all policy and `"bridge"` to allow-all. The verifier always runs with deny-all. Each session lasts the command timeout plus five minutes, and Hobby plans cap sessions at 45 minutes. `/workspace` and `/checks` are not read-only inside the verifier sandbox, but they are disposable copies. Attempts still run one at a time. Sandbox compute is billed to the linked Vercel project, and starters, prompts, and patches leave your machine.
+
 ## History, backups, and comparisons
 
 Each attempt lives under `packages/runner/.eval-data/runs/<run-id>/` with a manifest, submitted patch where available, and agent and verifier logs. The manifest includes timestamps, experiment and attempt IDs, model and harness configuration, image IDs, starting and verifier hashes, budget, individual check outcomes, duration, and any reported usage. Data is retained indefinitely until you delete it. A process interrupted before completion may leave a record marked `running`. Re-running creates new IDs and preserves previous attempts.
