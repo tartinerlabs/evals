@@ -20,6 +20,34 @@ export function outcome(checks: readonly boolean[]): "pass" | "fail" {
   return checks.length > 0 && checks.every(Boolean) ? "pass" : "fail";
 }
 
+// Mean over tasks of each task's pass rate. Errors and unfinished attempts are
+// excluded, matching the report's pass rate; tasks with no scored attempt are
+// left out of the mean, and `scoredTasks` says how many were counted.
+export function passAt1(
+  attempts: readonly { task: { id: string }; status: string }[],
+) {
+  const rates = [
+    ...Map.groupBy(attempts, ({ task }) => task.id).values(),
+  ].flatMap((group) => {
+    const scored = group.filter(({ status }) =>
+      ["pass", "fail", "timeout"].includes(status),
+    );
+    return scored.length
+      ? [
+          scored.filter(({ status }) => status === "pass").length /
+            scored.length,
+        ]
+      : [];
+  });
+  return {
+    rate: rates.length
+      ? rates.reduce((sum, rate) => sum + rate, 0) / rates.length
+      : undefined,
+    scoredTasks: rates.length,
+    tasks: new Set(attempts.map(({ task }) => task.id)).size,
+  };
+}
+
 export function runDirectory(root: string, id: string) {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))
     throw new Error("Invalid run ID");

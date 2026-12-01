@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Experiment } from "./config.ts";
 import { local } from "./docker.ts";
-import { listRecords, runDirectory } from "./history.ts";
+import { listRecords, passAt1, runDirectory } from "./history.ts";
 import { report } from "./report.ts";
 import { type Record, run } from "./runner.ts";
 
@@ -69,10 +69,25 @@ async function main() {
         if (!records.some(({ experimentRunId }) => experimentRunId === id))
           throw new Error(`No attempts for experiment run ${id}`);
       }
-      if (new Set(records.map(protocol)).size > 1)
+      const taskIds = (id: string) =>
+        [
+          ...new Set(
+            records
+              .filter(({ experimentRunId }) => experimentRunId === id)
+              .map(({ task }) => task.id),
+          ),
+        ]
+          .sort()
+          .join();
+      if (extra && taskIds(argument) !== taskIds(extra))
         throw new Error(
-          "These runs used different tasks, budgets, or verifiers. Use eval:show to inspect the settings.",
+          "These runs used different task lists. Use eval:show to inspect the settings.",
         );
+      for (const group of Map.groupBy(records, ({ task }) => task.id).values())
+        if (new Set(group.map(protocol)).size > 1)
+          throw new Error(
+            `Task ${group[0].task.id} used different settings, budgets, or verifiers across these runs. Use eval:show to inspect the settings.`,
+          );
       const rows = [
         ...Map.groupBy(
           records,
@@ -91,8 +106,14 @@ async function main() {
               : durations.length
                 ? (durations[middle - 1] + durations[middle]) / 2
                 : undefined;
+          const score = passAt1(attempts);
           return {
             ...setupLabel(attempts[0], extra !== undefined),
+            tasks: score.tasks,
+            "pass@1":
+              score.rate === undefined
+                ? "unavailable"
+                : `${(score.rate * 100).toFixed(1)}% (${score.scoredTasks}/${score.tasks})`,
             attempts: attempts.length,
             pass: attempts.filter(({ status }) => status === "pass").length,
             fail: attempts.filter(({ status }) => status === "fail").length,
@@ -105,6 +126,32 @@ async function main() {
           };
         }),
       );
+      const tasks = Map.groupBy(records, ({ task }) => task.id);
+      if (tasks.size > 1) {
+        console.log("Passes per task (pass/scored attempts):");
+        console.table(
+          [...tasks].map(([task, attempts]) => ({
+            task,
+            ...Object.fromEntries(
+              rows.map((row) => {
+                const { experimentRunId, setup } = row[0];
+                const scored = attempts.filter(
+                  (attempt) =>
+                    attempt.experimentRunId === experimentRunId &&
+                    attempt.setup.id === setup.id &&
+                    ["pass", "fail", "timeout"].includes(attempt.status),
+                );
+                return [
+                  extra
+                    ? `${experimentRunId.slice(0, 8)}/${setup.id}`
+                    : setup.id,
+                  `${scored.filter(({ status }) => status === "pass").length}/${scored.length}`,
+                ];
+              }),
+            ),
+          })),
+        );
+      }
       if (records.some(({ usage }) => usage)) {
         console.table(
           rows.map((attempts) => ({

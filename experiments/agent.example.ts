@@ -31,24 +31,28 @@ export default {
   id: "my-first-issue",
   repeats: 3,
   setups,
-  task: {
-    id: "my-first-issue",
-    version: "1",
-    category: "bug-fix",
-    difficulty: "introductory",
-    prompt: "Replace this with the original issue description.",
-    acceptanceCriteria: ["Replace this with an observable expected behavior."],
-    starter: {
-      repository: "/absolute/path/to/repository",
-      commit: "REPLACE_WITH_FULL_STARTING_COMMIT",
-    },
-    timeoutMs: 10 * 60_000,
-    verifier: {
+  tasks: [
+    {
+      id: "my-first-issue",
       version: "1",
-      image: "my-verifier:1",
-      directory: "/absolute/path/to/private-checks",
-      timeoutMs: 60_000,
-      checks: [{ id: "regression", command: ["/checks/verify.sh"] }],
+      category: "bug-fix",
+      difficulty: "introductory",
+      prompt: "Replace this with the original issue description.",
+      acceptanceCriteria: [
+        "Replace this with an observable expected behavior.",
+      ],
+      starter: {
+        repository: "/absolute/path/to/repository",
+        commit: "REPLACE_WITH_FULL_STARTING_COMMIT",
+      },
+      timeoutMs: 10 * 60_000,
+      verifier: {
+        version: "1",
+        image: "my-verifier:1",
+        directory: "/absolute/path/to/private-checks",
+        timeoutMs: 60_000,
+        checks: [{ id: "regression", command: ["/checks/verify.sh"] }],
+      },
     },
-  },
+  ],
 } satisfies Experiment;

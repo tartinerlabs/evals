@@ -34,6 +34,6 @@ export type Task = {
 export type Experiment = {
   id: string;
   repeats: number;
-  task: Task;
+  tasks: readonly Task[];
   setups: readonly Setup[];
 };

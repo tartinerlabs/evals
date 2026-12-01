@@ -59,42 +59,53 @@ export type Record = {
 };
 
 function validate(experiment: Experiment) {
-  const { task, setups, repeats } = experiment;
+  const { tasks, setups, repeats } = experiment;
   if (
     !Number.isSafeInteger(repeats) ||
     repeats < 1 ||
     !setups.length ||
-    !task.verifier.checks.length
+    !tasks.length ||
+    tasks.some((task) => !task.verifier.checks.length)
   ) {
     throw new Error(
-      "Configure a positive repeat count, at least one setup, and at least one check",
+      "Configure a positive repeat count, at least one setup, at least one task, and at least one check per task",
     );
   }
-  for (const entries of [setups, task.verifier.checks]) {
+  for (const entries of [
+    setups,
+    tasks,
+    ...tasks.map((task) => task.verifier.checks),
+  ]) {
     const ids = entries.map(({ id }) => id);
     if (
       ids.some((id) => !/^[a-z0-9][a-z0-9-]*$/.test(id)) ||
       new Set(ids).size !== ids.length
     ) {
-      throw new Error("Setup and check IDs must be unique lowercase names");
-    }
-  }
-  for (const milliseconds of [task.timeoutMs, task.verifier.timeoutMs]) {
-    if (
-      !Number.isSafeInteger(milliseconds) ||
-      milliseconds < 1 ||
-      milliseconds > 2_147_483_647
-    ) {
       throw new Error(
-        "Timeouts must be positive integers supported by Node timers",
+        "Setup, task, and check IDs must be unique lowercase names",
       );
     }
   }
-  if (
-    "commit" in task.starter &&
-    !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(task.starter.commit)
-  ) {
-    throw new Error("Use the full starting Git commit, not a branch or tag");
+  for (const task of tasks) {
+    for (const milliseconds of [task.timeoutMs, task.verifier.timeoutMs]) {
+      if (
+        !Number.isSafeInteger(milliseconds) ||
+        milliseconds < 1 ||
+        milliseconds > 2_147_483_647
+      ) {
+        throw new Error(
+          "Timeouts must be positive integers supported by Node timers",
+        );
+      }
+    }
+    if (
+      "commit" in task.starter &&
+      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(task.starter.commit)
+    ) {
+      throw new Error(
+        `Use the full starting Git commit for task ${task.id}, not a branch or tag`,
+      );
+    }
   }
 }
 
@@ -359,70 +370,86 @@ export async function run(
   root: string,
 ): Promise<Record[]> {
   validate(experiment);
-  const prompt = [
-    experiment.task.prompt,
-    "",
-    "Acceptance criteria",
-    ...experiment.task.acceptanceCriteria.map((criterion) => `- ${criterion}`),
-    "",
-  ].join("\n");
   const experimentRunId = randomUUID();
-  const verifierImage = imageId(experiment.task.verifier.image);
   const setups = experiment.setups.map((setup) => ({
     setup,
     agentImage: imageId(setup.image),
   }));
   await mkdir(dirname(root), { recursive: true, mode: 0o700 });
   const preparation = await mkdtemp(join(dirname(root), "prepare-"));
-  const baseline = join(preparation, "baseline");
-  const checks = join(preparation, "checks");
   const results: Record[] = [];
   try {
-    await materialize(experiment.task, baseline);
-    await cp(await realpath(experiment.task.verifier.directory), checks, {
-      recursive: true,
-      verbatimSymlinks: true,
-    });
-    const [starterHash, verifierHash] = await Promise.all([
-      hashTree(baseline),
-      hashTree(checks),
-    ]);
-    for (let trial = 1; trial <= experiment.repeats; trial++) {
-      for (const { setup, agentImage } of setups) {
-        const id = randomUUID();
-        const record: Record = {
-          id,
-          type: "coding-agent",
-          experimentId: experiment.id,
-          experimentRunId,
-          attempt: trial,
-          startedAt: new Date().toISOString(),
-          task: experiment.task,
-          prompt,
-          setup,
-          runnerVersion: "2",
-          starterHash,
-          verifierHash,
-          agentImage,
-          verifierImage,
-          status: "running",
-          assertions: [],
-          artifacts: [],
-        };
-        const directory = await createRun(root, id);
-        await saveRecord(directory, record);
-        const started = performance.now();
-        try {
-          record.status = await attempt(baseline, checks, directory, record);
-        } catch (error) {
-          record.status = "error";
-          record.error = error instanceof Error ? error.message : String(error);
+    const prepared = [];
+    for (const task of experiment.tasks) {
+      const baseline = join(preparation, task.id, "baseline");
+      const checks = join(preparation, task.id, "checks");
+      await mkdir(dirname(baseline));
+      await materialize(task, baseline);
+      await cp(await realpath(task.verifier.directory), checks, {
+        recursive: true,
+        verbatimSymlinks: true,
+      });
+      const [starterHash, verifierHash] = await Promise.all([
+        hashTree(baseline),
+        hashTree(checks),
+      ]);
+      prepared.push({
+        task,
+        baseline,
+        checks,
+        starterHash,
+        verifierHash,
+        verifierImage: imageId(task.verifier.image),
+        prompt: [
+          task.prompt,
+          "",
+          "Acceptance criteria",
+          ...task.acceptanceCriteria.map((criterion) => `- ${criterion}`),
+          "",
+        ].join("\n"),
+      });
+    }
+    for (const { task, baseline, checks, ...shared } of prepared) {
+      for (let trial = 1; trial <= experiment.repeats; trial++) {
+        for (const { setup, agentImage } of setups) {
+          const id = randomUUID();
+          const record: Record = {
+            id,
+            type: "coding-agent",
+            experimentId: experiment.id,
+            experimentRunId,
+            attempt: trial,
+            startedAt: new Date().toISOString(),
+            task,
+            prompt: shared.prompt,
+            setup,
+            runnerVersion: "2",
+            starterHash: shared.starterHash,
+            verifierHash: shared.verifierHash,
+            agentImage,
+            verifierImage: shared.verifierImage,
+            status: "running",
+            assertions: [],
+            artifacts: [],
+          };
+          const directory = await createRun(root, id);
+          await saveRecord(directory, record);
+          const started = performance.now();
+          try {
+            record.status = await attempt(baseline, checks, directory, record);
+          } catch (error) {
+            record.status = "error";
+            record.error =
+              error instanceof Error ? error.message : String(error);
+          }
+          record.finishedAt = new Date().toISOString();
+          record.durationMs = Math.round(performance.now() - started);
+          await saveRecord(directory, record);
+          results.push(record);
+          console.log(
+            `${record.status.padEnd(7)} ${task.id} ${setup.id} #${trial}  ${id}`,
+          );
         }
-        record.finishedAt = new Date().toISOString();
-        record.durationMs = Math.round(performance.now() - started);
-        await saveRecord(directory, record);
-        results.push(record);
-        console.log(`${record.status.padEnd(7)} ${setup.id} #${trial}  ${id}`);
       }
     }
   } finally {

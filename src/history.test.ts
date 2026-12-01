@@ -6,6 +6,7 @@ import {
   createRun,
   listRecords,
   outcome,
+  passAt1,
   runDirectory,
   saveRecord,
 } from "./history.ts";
@@ -37,4 +38,19 @@ test("correctness requires at least one passing check and no failed checks", () 
 
 test("history accepts run IDs without allowing path traversal", () => {
   expect(() => runDirectory(".", "../secret")).toThrow("Invalid run ID");
+});
+
+test("pass@1 averages per-task pass rates and ignores errors", () => {
+  const attempt = (id: string, status: string) => ({ task: { id }, status });
+  expect(
+    passAt1([
+      attempt("a", "pass"),
+      attempt("a", "pass"),
+      attempt("b", "pass"),
+      attempt("b", "fail"),
+      attempt("b", "error"),
+      attempt("c", "error"),
+    ]),
+  ).toEqual({ rate: 0.75, scoredTasks: 2, tasks: 3 });
+  expect(passAt1([attempt("a", "running")]).rate).toBeUndefined();
 });

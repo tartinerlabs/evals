@@ -24,27 +24,30 @@ function fixture(id: string, implementation: string): Setup {
 export default {
   id: "smoke",
   repeats: 2,
-  task: {
-    id: "array-total",
-    version: "1",
-    category: "bug-fix",
-    difficulty: "introductory",
-    prompt: "Fix total(values) so it returns the sum of the supplied numbers.",
-    starter: { fixture: "datasets/smoke/v1/starter" },
-    acceptanceCriteria: [
-      "Sum positive and negative values and return zero for an empty list.",
-    ],
-    timeoutMs: 15_000,
-    verifier: {
+  tasks: [
+    {
+      id: "array-total",
       version: "1",
-      directory: "datasets/smoke/v1/checks",
-      image,
-      timeoutMs: 15_000,
-      checks: [
-        { id: "unit", command: ["node", "--test", "/checks/total.test.mjs"] },
+      category: "bug-fix",
+      difficulty: "introductory",
+      prompt:
+        "Fix total(values) so it returns the sum of the supplied numbers.",
+      starter: { fixture: "datasets/smoke/v1/starter" },
+      acceptanceCriteria: [
+        "Sum positive and negative values and return zero for an empty list.",
       ],
+      timeoutMs: 15_000,
+      verifier: {
+        version: "1",
+        directory: "datasets/smoke/v1/checks",
+        image,
+        timeoutMs: 15_000,
+        checks: [
+          { id: "unit", command: ["node", "--test", "/checks/total.test.mjs"] },
+        ],
+      },
     },
-  },
+  ],
   setups: [
     fixture("passes", "values.reduce((sum, value) => sum + value, 0)"),
     fixture("fails", "0"),
