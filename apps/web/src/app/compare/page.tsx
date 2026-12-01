@@ -5,7 +5,8 @@ import {
 } from "@tartinerlabs/evals-runner/history.ts";
 import Link from "next/link";
 import { Suspense } from "react";
-import { percent, records } from "@/lib/db";
+import { records } from "@/lib/db";
+import { percent } from "@/lib/format";
 
 export default function ComparePage({ searchParams }: PageProps<"/compare">) {
   return (
@@ -77,26 +78,26 @@ async function Comparison({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="border-b border-foreground/10">
-              <th className="px-3 py-2 text-left font-medium opacity-70">
+            <tr className="border-b border-neutral-200 dark:border-neutral-800">
+              <th className="px-3 py-2 text-left font-normal text-neutral-500">
                 Run
               </th>
-              <th className="px-3 py-2 text-left font-medium opacity-70">
+              <th className="px-3 py-2 text-left font-normal text-neutral-500">
                 Setup
               </th>
-              <th className="px-3 py-2 text-right font-medium opacity-70">
+              <th className="px-3 py-2 text-right font-normal text-neutral-500">
                 pass@1
               </th>
-              <th className="px-3 py-2 text-right font-medium opacity-70">
+              <th className="px-3 py-2 text-right font-normal text-neutral-500">
                 Pass
               </th>
-              <th className="px-3 py-2 text-right font-medium opacity-70">
+              <th className="px-3 py-2 text-right font-normal text-neutral-500">
                 Fail
               </th>
-              <th className="px-3 py-2 text-right font-medium opacity-70">
+              <th className="px-3 py-2 text-right font-normal text-neutral-500">
                 Timeout
               </th>
-              <th className="px-3 py-2 text-right font-medium opacity-70">
+              <th className="px-3 py-2 text-right font-normal text-neutral-500">
                 Error
               </th>
             </tr>
@@ -109,7 +110,7 @@ async function Comparison({
               const score = passAt1(attempts);
               return (
                 <tr
-                  className="border-b border-foreground/10 whitespace-nowrap"
+                  className="border-b border-neutral-200 dark:border-neutral-800 whitespace-nowrap"
                   key={`${experimentRunId}/${setup.id}`}
                 >
                   <td className="px-3 py-2">

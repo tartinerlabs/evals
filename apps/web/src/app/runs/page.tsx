@@ -1,7 +1,8 @@
 import { passAt1 } from "@tartinerlabs/evals-runner/history.ts";
 import Link from "next/link";
 import { Suspense } from "react";
-import { percent, records } from "@/lib/db";
+import { records } from "@/lib/db";
+import { percent } from "@/lib/format";
 
 export default function RunsPage() {
   return (
@@ -24,29 +25,31 @@ async function Runs() {
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <thead>
-          <tr className="border-b border-foreground/10">
-            <th className="px-3 py-2 text-left font-medium opacity-70">
+          <tr className="border-b border-neutral-200 dark:border-neutral-800">
+            <th className="px-3 py-2 text-left font-normal text-neutral-500">
               Started (UTC)
             </th>
-            <th className="px-3 py-2 text-left font-medium opacity-70">
+            <th className="px-3 py-2 text-left font-normal text-neutral-500">
               Experiment
             </th>
-            <th className="px-3 py-2 text-left font-medium opacity-70">
+            <th className="px-3 py-2 text-left font-normal text-neutral-500">
               Setup
             </th>
-            <th className="px-3 py-2 text-left font-medium opacity-70">
+            <th className="px-3 py-2 text-left font-normal text-neutral-500">
               Model
             </th>
-            <th className="px-3 py-2 text-right font-medium opacity-70">
+            <th className="px-3 py-2 text-right font-normal text-neutral-500">
               pass@1
             </th>
-            <th className="px-3 py-2 text-right font-medium opacity-70">
+            <th className="px-3 py-2 text-right font-normal text-neutral-500">
               Attempts
             </th>
-            <th className="px-3 py-2 text-right font-medium opacity-70">
+            <th className="px-3 py-2 text-right font-normal text-neutral-500">
               Errors
             </th>
-            <th className="px-3 py-2 text-left font-medium opacity-70">Run</th>
+            <th className="px-3 py-2 text-left font-normal text-neutral-500">
+              Run
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -54,7 +57,7 @@ async function Runs() {
             [...Map.groupBy(attempts, ({ setup }) => setup.id)].map(
               ([setup, group]) => (
                 <tr
-                  className="border-b border-foreground/10 whitespace-nowrap"
+                  className="border-b border-neutral-200 dark:border-neutral-800 whitespace-nowrap"
                   key={`${id}/${setup}`}
                 >
                   <td className="px-3 py-2">

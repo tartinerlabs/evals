@@ -20,6 +20,3 @@ export async function records(experimentRunIds?: string[]): Promise<Record[]> {
     .orderBy(asc(runs.startedAt));
   return rows.map(({ record }) => record);
 }
-
-export const percent = (rate: number | undefined) =>
-  rate === undefined ? "unavailable" : `${(rate * 100).toFixed(1)}%`;
