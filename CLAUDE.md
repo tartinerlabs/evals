@@ -22,7 +22,7 @@ Eval CLI (`src/cli.ts`; needs a local Docker daemon):
 ```sh
 docker pull node:26.14.0-bookworm-slim             # image used by the smoke experiment
 pnpm eval:smoke                                    # zero API calls; expect 2 pass + 2 fail
-pnpm eval:run experiments/<name>.ts                # loads .env if present; may incur API cost
+pnpm eval:run experiments/<name>.ts                # loads .env and .env.local if present; may incur API cost
 pnpm eval:list | eval:show <run-id> | eval:export <run-id>
 pnpm eval:compare <baseline-run-id> [<candidate-run-id>]  # with two IDs, exits 1 on any regression
 pnpm eval:promptfoo <run-id>                       # replays scored statuses through promptfoo's echo provider

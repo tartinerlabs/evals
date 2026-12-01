@@ -31,7 +31,7 @@ pnpm eval:promptfoo <run-id>
 
 ## Run your own harness
 
-1. Copy `experiments/agent.example.ts` to `experiments/agent.local.ts`. Edit the two setups to describe the actual model, harness build, and reasoning settings. Keep the same harness image and command when you want the harness behavior to be held constant. The template includes Gemini 4 Neon (`gemini-4-neon`) and Claude Opus 5.5 (`claude-opus-5-5`). Use whatever model routing IDs your adapter actually needs.
+1. Copy `experiments/agent.example.ts` to `experiments/agent.local.ts`. Edit the two setups to describe the actual model, harness build, and reasoning settings. Keep the same harness image and command when you want the harness behavior to be held constant. The template routes both setups through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) with one `AI_GATEWAY_API_KEY`, using its model IDs: Gemini 4 Neon (`google/gemini-4-neon`) and Claude Opus 5.5 (`anthropic/claude-opus-5.5`). Use whatever model routing IDs your adapter actually needs.
 2. Build a local Linux image containing your harness, its dependencies, Git, and an executable adapter. Give the image a versioned tag or use its immutable ID. The runner resolves tags to local image IDs before executing either setup. If your harness requires macOS or an interactive UI, it needs a different execution adapter.
 3. Select a previously resolved issue. Set the full Git commit from before the fix, the issue prompt, the timeout, and the acceptance criteria. The runner exports the committed files with `git archive` and creates a fresh repository for each agent. Original history, uncommitted files, and submodule contents are absent. Use a suitable committed snapshot for tasks whose baseline depends on submodules or Git LFS.
 4. Write executable verifier checks in the private checks directory. Keep the reference patch and hidden tests out of the starting snapshot and harness image. Build a verifier image containing the needed test dependencies. The verifier sees `/checks` and the patched source at `/workspace`, both read-only, with networking disabled. Use `/tmp` for build output and preinstall dependencies in the verifier image where possible. Commands run from `/workspace`. A regression suite should fail on the original snapshot and pass with the known fix before you use it to compare agents.
@@ -46,6 +46,22 @@ COPY --chmod=755 scripts/capture-patch.sh /usr/local/bin/eval-harness
 ```
 
 Set each setup's `command` to the adapter path followed by the harness executable and its arguments. If your harness expects model flags or the prompt as an argument, give the adapter a small launcher that translates its environment and standard input. Pin the launcher and its configuration in the image.
+
+### Routing through AI Gateway
+
+Point the harness at the gateway inside the setup's `command`, so the route is recorded with the setup. Forward `AI_GATEWAY_API_KEY` in `env`, or `VERCEL_OIDC_TOKEN` in its place: in a linked project (`vercel link`), `vercel env pull` writes that short-lived token to `.env.local`, which `eval:run` also loads. Pull it again when it expires. The key is expanded inside the container and never written to the record. Claude Code with a Claude subscription keeps `CLAUDE_CODE_OAUTH_TOKEN` and adds the gateway key as a header:
+
+```ts
+env: ["CLAUDE_CODE_OAUTH_TOKEN", "AI_GATEWAY_API_KEY"],
+command: [
+  "/usr/local/bin/eval-harness",
+  "sh",
+  "-ec",
+  'export ANTHROPIC_BASE_URL=https://ai-gateway.vercel.sh/claude-code ANTHROPIC_CUSTOM_HEADERS="x-ai-gateway-api-key: Bearer $AI_GATEWAY_API_KEY"; exec claude --print "$(cat)" --model "$EVAL_MODEL" --effort "$EVAL_REASONING" --permission-mode acceptEdits',
+],
+```
+
+To bill through the gateway instead, set `ANTHROPIC_AUTH_TOKEN="$AI_GATEWAY_API_KEY"` and `ANTHROPIC_API_KEY=` in that export and drop the OAuth token. Harnesses that speak the OpenAI API use `https://ai-gateway.vercel.sh/v1` as their base URL. The gateway can serve one model from several providers; pin the provider where your harness lets you send `providerOptions.gateway.only`, and keep gateway and direct setups distinct when the difference matters to a comparison.
 
 The adapter can also write `/submission/metrics.json` with any available fields:
 

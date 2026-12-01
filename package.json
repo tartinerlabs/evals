@@ -6,7 +6,7 @@
     "check": "biome check . && tsc",
     "test": "vitest run src",
     "eval:smoke": "node src/cli.ts run experiments/smoke.ts",
-    "eval:run": "node --env-file-if-exists=.env src/cli.ts run",
+    "eval:run": "node --env-file-if-exists=.env --env-file-if-exists=.env.local src/cli.ts run",
     "eval:list": "node src/cli.ts list",
     "eval:show": "node src/cli.ts show",
     "eval:compare": "node src/cli.ts compare",

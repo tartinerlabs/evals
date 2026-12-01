@@ -13,17 +13,17 @@ const setups = [
     ...shared,
     id: "gemini-neon",
     provider: "google",
-    model: "gemini-4-neon",
+    model: "google/gemini-4-neon",
     reasoning: "high",
-    env: ["GOOGLE_API_KEY"],
+    env: ["AI_GATEWAY_API_KEY"],
   },
   {
     ...shared,
     id: "claude-opus",
     provider: "anthropic",
-    model: "claude-opus-5-5",
+    model: "anthropic/claude-opus-5.5",
     reasoning: "high",
-    env: ["ANTHROPIC_API_KEY"],
+    env: ["AI_GATEWAY_API_KEY"],
   },
 ] satisfies Setup[];
 
