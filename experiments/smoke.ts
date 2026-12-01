@@ -1,6 +1,6 @@
 import type { Experiment, Setup } from "../src/config.ts";
 
-const image = "node:24-bookworm-slim";
+const image = "node:26.14.0-bookworm-slim";
 
 function fixture(id: string, implementation: string): Setup {
   return {

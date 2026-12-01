@@ -10,7 +10,7 @@ Requirements are macOS, Docker Desktop or another local Docker daemon, and Git. 
 
 ```sh
 pnpm install --frozen-lockfile
-docker pull node:24-bookworm-slim
+docker pull node:26.14.0-bookworm-slim
 pnpm check
 pnpm test
 pnpm eval:smoke
