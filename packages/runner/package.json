@@ -1,0 +1,28 @@
+{
+  "name": "@tartinerlabs/evals-runner",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./config.ts": "./src/config.ts",
+    "./history.ts": "./src/history.ts",
+    "./report.ts": "./src/report.ts",
+    "./runner.ts": "./src/runner.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run src",
+    "eval:smoke": "node src/cli.ts run experiments/smoke.ts",
+    "eval:run": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/cli.ts run",
+    "eval:list": "node src/cli.ts list",
+    "eval:show": "node src/cli.ts show",
+    "eval:compare": "node src/cli.ts compare",
+    "eval:export": "node src/cli.ts export",
+    "eval:report": "node src/cli.ts report",
+    "eval:promptfoo": "node src/cli.ts promptfoo"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "promptfoo": "0.126.0",
+    "vitest": "5.1.2"
+  }
+}

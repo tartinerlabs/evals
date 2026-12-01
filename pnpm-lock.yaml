@@ -194,9 +194,6 @@ importers:
       '@commitlint/config-conventional':
         specifier: 21.3.0
         version: 21.3.0
-      '@types/node':
-        specifier: 24.19.4
-        version: 24.19.4
       husky:
         specifier: 9.1.7
         version: 9.1.7
@@ -206,12 +203,18 @@ importers:
       node:
         specifier: runtime:26.14.0
         version: runtime:26.14.0
-      promptfoo:
-        specifier: 0.126.0
-        version: 0.126.0(@aws-sdk/credential-provider-node@3.972.99)(@aws-sdk/credential-providers@3.1181.0)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.5)(@types/json-schema@7.0.15)(@types/node@24.19.4)(pg@8.23.1)(socks@2.8.11)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+
+  packages/runner:
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      promptfoo:
+        specifier: 0.126.0
+        version: 0.126.0(@aws-sdk/credential-provider-node@3.972.99)(@aws-sdk/credential-providers@3.1181.0)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.5)(@types/json-schema@7.0.15)(@types/node@24.19.4)(pg@8.23.1)(socks@2.8.11)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))

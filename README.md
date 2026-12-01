@@ -23,7 +23,7 @@ The pull downloads a public image. The smoke benchmark makes zero model API call
 pnpm eval:compare <experiment-run-id>
 pnpm eval:compare <experiment-run-id> <other-experiment-run-id>
 pnpm eval:show <run-id>
-pnpm --silent eval:export <run-id> > .eval-data/result.json
+pnpm --silent eval:export <run-id> > packages/runner/.eval-data/result.json
 pnpm eval:promptfoo <run-id>
 ```
 
@@ -31,7 +31,7 @@ pnpm eval:promptfoo <run-id>
 
 ## Run your own harness
 
-1. Copy `experiments/agent.example.ts` to `experiments/agent.local.ts`. Edit the two setups to describe the actual model, harness build, and reasoning settings. Keep the same harness image and command when you want the harness behavior to be held constant. The template routes both setups through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) with one `AI_GATEWAY_API_KEY`, using its model IDs: Gemini 4 Neon (`google/gemini-4-neon`) and Claude Opus 5.5 (`anthropic/claude-opus-5.5`). Use whatever model routing IDs your adapter actually needs.
+1. Copy `packages/runner/experiments/agent.example.ts` to `packages/runner/experiments/agent.local.ts`. Experiment paths passed to `eval:run` are relative to `packages/runner/`. Edit the two setups to describe the actual model, harness build, and reasoning settings. Keep the same harness image and command when you want the harness behavior to be held constant. The template routes both setups through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) with one `AI_GATEWAY_API_KEY`, using its model IDs: Gemini 4 Neon (`google/gemini-4-neon`) and Claude Opus 5.5 (`anthropic/claude-opus-5.5`). Use whatever model routing IDs your adapter actually needs.
 2. Build a local Linux image containing your harness, its dependencies, Git, and an executable adapter. Give the image a versioned tag or use its immutable ID. The runner resolves tags to local image IDs before executing either setup. If your harness requires macOS or an interactive UI, it needs a different execution adapter.
 3. Select a previously resolved issue. Set the full Git commit from before the fix, the issue prompt, the timeout, and the acceptance criteria. The runner exports the committed files with `git archive` and creates a fresh repository for each agent. Original history, uncommitted files, and submodule contents are absent. Use a suitable committed snapshot for tasks whose baseline depends on submodules or Git LFS.
 4. Write executable verifier checks in the private checks directory. Keep the reference patch and hidden tests out of the starting snapshot and harness image. Build a verifier image containing the needed test dependencies. The verifier sees `/checks` and the patched source at `/workspace`, both read-only, with networking disabled. Use `/tmp` for build output and preinstall dependencies in the verifier image where possible. Commands run from `/workspace`. A regression suite should fail on the original snapshot and pass with the known fix before you use it to compare agents.
@@ -39,10 +39,10 @@ pnpm eval:promptfoo <run-id>
 
 ### Adapter contract
 
-The adapter reads the issue prompt and public acceptance criteria from standard input, runs from `/workspace`, and receives `EVAL_MODEL` and `EVAL_REASONING`. Use a noninteractive invocation of your harness and map these values to its actual configuration. The included [patch adapter](scripts/capture-patch.sh) forwards standard input to your command and captures tracked, new, and binary changes in `/submission/solution.patch`. An empty patch represents no changes. Copy the adapter into your harness image, adjusting the source path to your Docker build context.
+The adapter reads the issue prompt and public acceptance criteria from standard input, runs from `/workspace`, and receives `EVAL_MODEL` and `EVAL_REASONING`. Use a noninteractive invocation of your harness and map these values to its actual configuration. The included [patch adapter](packages/runner/scripts/capture-patch.sh) forwards standard input to your command and captures tracked, new, and binary changes in `/submission/solution.patch`. An empty patch represents no changes. Copy the adapter into your harness image, adjusting the source path to your Docker build context.
 
 ```dockerfile
-COPY --chmod=755 scripts/capture-patch.sh /usr/local/bin/eval-harness
+COPY --chmod=755 packages/runner/scripts/capture-patch.sh /usr/local/bin/eval-harness
 ```
 
 Set each setup's `command` to the adapter path followed by the harness executable and its arguments. If your harness expects model flags or the prompt as an argument, give the adapter a small launcher that translates its environment and standard input. Pin the launcher and its configuration in the image.
@@ -81,9 +81,9 @@ The benchmark mounts a fresh writable agent checkout and submission directory. T
 
 ## History, backups, and comparisons
 
-Each attempt lives under `.eval-data/runs/<run-id>/` with a manifest, submitted patch where available, and agent and verifier logs. The manifest includes timestamps, experiment and attempt IDs, model and harness configuration, image IDs, starting and verifier hashes, budget, individual check outcomes, duration, and any reported usage. Data is retained indefinitely until you delete it. A process interrupted before completion may leave a record marked `running`. Re-running creates new IDs and preserves previous attempts.
+Each attempt lives under `packages/runner/.eval-data/runs/<run-id>/` with a manifest, submitted patch where available, and agent and verifier logs. The manifest includes timestamps, experiment and attempt IDs, model and harness configuration, image IDs, starting and verifier hashes, budget, individual check outcomes, duration, and any reported usage. Data is retained indefinitely until you delete it. A process interrupted before completion may leave a record marked `running`. Re-running creates new IDs and preserves previous attempts.
 
-The data directory, local experiment files, and `.env` are ignored by Git. Keep private fixtures outside the tracked project or in ignored paths. Prompts, patches, logs, and exports can contain proprietary material or credentials. Keep exports in private storage. Stop evaluations and any local Promptfoo viewers before backing up `.eval-data/` to an encrypted destination. Restore by copying that directory back into the project and running `pnpm eval:list`. Store the versioned harness and verifier images separately if you need to reproduce a run after the images leave your local cache.
+The data directory, local experiment files, and `.env` are ignored by Git. Keep private fixtures outside the tracked project or in ignored paths. Prompts, patches, logs, and exports can contain proprietary material or credentials. Keep exports in private storage. Stop evaluations and any local Promptfoo viewers before backing up `packages/runner/.eval-data/` to an encrypted destination. Restore by copying that directory back into the project and running `pnpm eval:list`. Store the versioned harness and verifier images separately if you need to reproduce a run after the images leave your local cache.
 
 Add new checks with unique IDs, or add new task configurations based on the example. Bump the task version when the prompt, starting snapshot, or acceptance criteria change. Bump the verifier version when checks change. The compare command accepts one or two experiment run IDs. It checks that both batches used the same task list, and that each task used the same starting snapshot, verifier, and time limits. pass@1 excludes execution errors, like the report's pass rate; `75.0% (2/3)` means only two of three tasks had a scored attempt. With more than one task, a second table shows passes per task. With two IDs, the first is the baseline: compare exits with status 1 and lists each regression when a setup present in both runs has a lower pass@1 or a lower pass rate on any task (including a task whose attempts all errored), so it can gate CI. Any drop counts, so use enough repeats that noise does not trip it. Usage totals show how many attempts reported each field. For example, `340 (1/3)` means one of three attempts reported those 340 tokens.
 

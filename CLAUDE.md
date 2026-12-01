@@ -11,13 +11,13 @@ A local benchmark runner for coding agents: it runs a **model + harness** setup 
 pnpm only (`devEngines` pins pnpm 12.25.1 and Node 26.14.0). There is no build step: Node runs the `.ts` sources directly via type stripping, so `tsconfig.json` uses `erasableSyntaxOnly` — no enums, namespaces, or parameter properties, and imports must use the `.ts` extension.
 
 ```sh
-pnpm check                                         # biome check . && tsc (typecheck only, noEmit)
-pnpm test                                          # vitest run src
-pnpm exec vitest run src/history.test.ts -t "<test name>"   # single test
+pnpm check                                         # biome check . && pnpm -r typecheck (noEmit)
+pnpm test                                          # pnpm -r test (vitest per package)
+pnpm --filter @tartinerlabs/evals-runner exec vitest run src/history.test.ts -t "<test name>"   # single test
 pnpm exec biome check --write .                    # apply formatting/import ordering
 ```
 
-Eval CLI (`src/cli.ts`; needs a local Docker daemon):
+Eval CLI (`src/cli.ts`; needs a local Docker daemon). Root `eval:*` scripts proxy to the runner package, so paths like `experiments/<name>.ts` resolve from `packages/runner/`:
 
 ```sh
 docker pull node:26.14.0-bookworm-slim             # image used by the smoke experiment
@@ -31,6 +31,8 @@ pnpm eval:promptfoo <run-id>                       # replays scored statuses thr
 `eval:run` exits 1 only on `error`/`timeout`; a failing patch is a valid result.
 
 ## Architecture
+
+pnpm workspace: `packages/runner` (`@tartinerlabs/evals-runner`) is the CLI and benchmark runner; `apps/` holds the web app. Root keeps shared tooling (biome, husky, commitlint, lint-staged, typescript) plus `.env`/`.env.local` and the `.vercel` link. Paths below are relative to `packages/runner/`.
 
 - `src/config.ts` — the `Experiment` / `Task` / `Setup` types. Experiment files in `experiments/` default-export an `Experiment` (`satisfies Experiment`) with a `tasks` list; several tasks make it a benchmark. `*.local.ts` files are gitignored and hold real-harness configs; `agent.example.ts` is the template.
 - `src/runner.ts` — `run()` drives everything:
