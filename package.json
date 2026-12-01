@@ -11,6 +11,7 @@
     "eval:show": "node src/cli.ts show",
     "eval:compare": "node src/cli.ts compare",
     "eval:export": "node src/cli.ts export",
+    "eval:report": "node src/cli.ts report",
     "eval:promptfoo": "node src/cli.ts promptfoo",
     "prepare": "husky"
   },

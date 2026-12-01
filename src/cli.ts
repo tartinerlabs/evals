@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { Experiment } from "./config.ts";
 import { local } from "./docker.ts";
 import { listRecords, runDirectory } from "./history.ts";
+import { report } from "./report.ts";
 import { type Record, run } from "./runner.ts";
 
 const data = resolve(".eval-data");
@@ -132,6 +133,16 @@ async function main() {
       }
       return;
     }
+    case "report": {
+      const output = join(data, "report.html");
+      await writeFile(
+        output,
+        report(await listRecords<Record>(history), protocol),
+        { mode: 0o600 },
+      );
+      console.log(`Report written to ${output}`);
+      return;
+    }
     case "promptfoo": {
       if (!argument) throw new Error("Usage: pnpm eval:promptfoo <run-id>");
       const record: Record = JSON.parse(
@@ -145,7 +156,7 @@ async function main() {
     }
     default:
       throw new Error(
-        "Available commands: run, list, show, compare, export, promptfoo",
+        "Available commands: run, list, show, compare, export, report, promptfoo",
       );
   }
 }
