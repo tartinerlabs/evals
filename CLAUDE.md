@@ -13,7 +13,8 @@ pnpm only (`devEngines` pins pnpm 12.25.1 and Node 26.14.0). There is no build s
 ```sh
 pnpm check                                         # biome check . && turbo run typecheck (noEmit)
 pnpm test                                          # turbo run test (vitest per package)
-pnpm dev | pnpm build                              # turbo run dev/build (apps/web reads its own apps/web/.env.local)
+pnpm dev                                           # turbo run dev (apps/web reads its own apps/web/.env.local)
+pnpm build                                         # turbo run build, then db:migrate against DATABASE_URL (must be exported)
 pnpm --filter @tartinerlabs/evals-runner exec vitest run src/history.test.ts -t "<test name>"   # single test
 pnpm exec biome check --write .                    # apply formatting/import ordering
 ```

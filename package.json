@@ -4,11 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "turbo run dev",
-    "build": "turbo run build",
+    "build": "turbo run build && turbo run db:migrate",
     "check": "biome check . && turbo run typecheck",
     "test": "turbo run test",
     "db:generate": "pnpm --filter @tartinerlabs/evals-runner db:generate",
-    "db:migrate": "pnpm --filter @tartinerlabs/evals-runner db:migrate",
+    "db:migrate": "turbo run db:migrate",
     "eval:smoke": "pnpm --filter @tartinerlabs/evals-runner eval:smoke",
     "eval:run": "pnpm --filter @tartinerlabs/evals-runner eval:run",
     "eval:list": "pnpm --filter @tartinerlabs/evals-runner eval:list",
