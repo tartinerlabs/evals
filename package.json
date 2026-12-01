@@ -3,8 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "biome check . && pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "check": "biome check . && turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @tartinerlabs/evals-runner db:generate",
+    "db:migrate": "pnpm --filter @tartinerlabs/evals-runner db:migrate",
     "eval:smoke": "pnpm --filter @tartinerlabs/evals-runner eval:smoke",
     "eval:run": "pnpm --filter @tartinerlabs/evals-runner eval:run",
     "eval:list": "pnpm --filter @tartinerlabs/evals-runner eval:list",
@@ -12,6 +16,7 @@
     "eval:compare": "pnpm --filter @tartinerlabs/evals-runner eval:compare",
     "eval:export": "pnpm --filter @tartinerlabs/evals-runner eval:export",
     "eval:report": "pnpm --filter @tartinerlabs/evals-runner eval:report",
+    "eval:push": "pnpm --filter @tartinerlabs/evals-runner eval:push",
     "eval:promptfoo": "pnpm --filter @tartinerlabs/evals-runner eval:promptfoo",
     "prepare": "husky"
   },
@@ -26,6 +31,7 @@
     "@commitlint/config-conventional": "21.3.0",
     "husky": "9.1.7",
     "lint-staged": "17.6.3",
+    "turbo": "2.11.13",
     "typescript": "7.0.2"
   },
   "devEngines": {
