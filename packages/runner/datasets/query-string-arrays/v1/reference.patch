@@ -1,0 +1,51 @@
+diff --git a/src/parse.mjs b/src/parse.mjs
+index f1f3251..a03023c 100644
+--- a/src/parse.mjs
++++ b/src/parse.mjs
+@@ -1,8 +1,17 @@
++const decode = (value) => decodeURIComponent(value.replaceAll("+", " "));
++
+ export function parse(query) {
+-  const result = {};
+-  for (const pair of query.split("&")) {
+-    const [key, value] = pair.split("=");
+-    result[key] = value;
++  const result = Object.create(null);
++  const body = query.startsWith("?") ? query.slice(1) : query;
++  for (const pair of body.split("&")) {
++    if (pair === "") continue;
++    const index = pair.indexOf("=");
++    const key = decode(index === -1 ? pair : pair.slice(0, index));
++    const value = index === -1 ? "" : decode(pair.slice(index + 1));
++    const existing = result[key];
++    if (existing === undefined) result[key] = value;
++    else if (Array.isArray(existing)) existing.push(value);
++    else result[key] = [existing, value];
+   }
+   return result;
+ }
+diff --git a/src/stringify.mjs b/src/stringify.mjs
+index 3fd2c6c..4cdd63b 100644
+--- a/src/stringify.mjs
++++ b/src/stringify.mjs
+@@ -1,5 +1,17 @@
++const encode = (value) =>
++  encodeURIComponent(String(value)).replaceAll("%20", "+");
++
+ export function stringify(params) {
+-  return Object.entries(params)
+-    .map(([key, value]) => `${key}=${value}`)
+-    .join("&");
++  const parts = [];
++  for (const [key, value] of Object.entries(params)) {
++    if (value === undefined) continue;
++    if (value === null) {
++      parts.push(encode(key));
++      continue;
++    }
++    for (const item of Array.isArray(value) ? value : [value]) {
++      parts.push(`${encode(key)}=${encode(item)}`);
++    }
++  }
++  return parts.join("&");
+ }

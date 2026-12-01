@@ -1,0 +1,96 @@
+diff --git a/lru.mjs b/lru.mjs
+index 11ba174..1717023 100644
+--- a/lru.mjs
++++ b/lru.mjs
+@@ -1,35 +1,74 @@
++function checkTtl(ttl) {
++  if (!Number.isFinite(ttl) || ttl < 0) {
++    throw new RangeError("ttl must be a non-negative number");
++  }
++  return ttl;
++}
++
+ export class LRUCache {
+   #max;
++  #ttl;
++  #now;
+   #entries = new Map();
+ 
+-  constructor({ max }) {
++  constructor({ max, ttl = 0, now = Date.now }) {
+     if (!Number.isInteger(max) || max < 1) {
+       throw new RangeError("max must be a positive integer");
+     }
+     this.#max = max;
++    this.#ttl = checkTtl(ttl);
++    this.#now = now;
++  }
++
++  #expired(entry) {
++    return entry.expiresAt !== Infinity && this.#now() >= entry.expiresAt;
++  }
++
++  #purge() {
++    for (const [key, entry] of this.#entries) {
++      if (this.#expired(entry)) this.#entries.delete(key);
++    }
++  }
++
++  #live(key) {
++    const entry = this.#entries.get(key);
++    if (entry === undefined) return undefined;
++    if (this.#expired(entry)) {
++      this.#entries.delete(key);
++      return undefined;
++    }
++    return entry;
+   }
+ 
+   get size() {
++    this.#purge();
+     return this.#entries.size;
+   }
+ 
+   has(key) {
+-    return this.#entries.has(key);
++    return this.#live(key) !== undefined;
+   }
+ 
+   get(key) {
+-    if (!this.#entries.has(key)) return undefined;
+-    const value = this.#entries.get(key);
++    const entry = this.#live(key);
++    if (entry === undefined) return undefined;
+     this.#entries.delete(key);
+-    this.#entries.set(key, value);
+-    return value;
++    this.#entries.set(key, entry);
++    return entry.value;
+   }
+ 
+-  set(key, value) {
++  set(key, value, { ttl = this.#ttl } = {}) {
++    checkTtl(ttl);
+     this.#entries.delete(key);
+-    this.#entries.set(key, value);
++    this.#entries.set(key, {
++      value,
++      expiresAt: ttl === 0 ? Infinity : this.#now() + ttl,
++    });
+     if (this.#entries.size > this.#max) {
+-      this.#entries.delete(this.#entries.keys().next().value);
++      this.#purge();
++      if (this.#entries.size > this.#max) {
++        this.#entries.delete(this.#entries.keys().next().value);
++      }
+     }
+     return this;
+   }
+@@ -39,6 +78,7 @@ export class LRUCache {
+   }
+ 
+   keys() {
++    this.#purge();
+     return [...this.#entries.keys()].reverse();
+   }
+ }
