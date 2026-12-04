@@ -259,6 +259,23 @@ async function main() {
       console.log(
         `Pushed ${finished.length} attempts; skipped ${records.length - finished.length} still running`,
       );
+      // The web app caches records(); expire it so the push shows up at once.
+      const site = process.env.EVALS_URL;
+      const secret = process.env.REVALIDATE_SECRET;
+      if (!finished.length) return;
+      if (!site || !secret) {
+        console.log(
+          "Set EVALS_URL and REVALIDATE_SECRET to refresh the web app's cache",
+        );
+        return;
+      }
+      const response = await fetch(new URL("/revalidate", site), {
+        method: "POST",
+        headers: { authorization: `Bearer ${secret}` },
+      });
+      if (!response.ok)
+        throw new Error(`Revalidating ${site} failed: ${response.status}`);
+      console.log(`Revalidated ${site}`);
       return;
     }
     default:
