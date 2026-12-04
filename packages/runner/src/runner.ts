@@ -294,6 +294,7 @@ async function attempt(
         image: record.verifierImage,
         command: check.command,
         timeoutMs: record.task.verifier.timeoutMs,
+        vcpus: 1,
         mounts: [
           { source: workspace, target: "/workspace", readOnly: true },
           { source: checks, target: "/checks", readOnly: true },

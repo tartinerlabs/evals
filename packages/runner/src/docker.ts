@@ -42,6 +42,8 @@ export type ContainerOptions = {
     output?: boolean;
   }[];
   network?: "none" | "bridge";
+  // Sandbox vCPUs (2048 MB memory each); Docker ignores it.
+  vcpus?: number;
   env?: readonly string[];
   values?: { EVAL_MODEL: string; EVAL_REASONING: string };
   input?: string;

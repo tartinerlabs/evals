@@ -36,6 +36,7 @@ export async function sandbox(
   const box = await Sandbox.create({
     image: options.image,
     persistent: false,
+    ...(options.vcpus && { resources: { vcpus: options.vcpus } }),
     networkPolicy: options.network === "bridge" ? "allow-all" : "deny-all",
     // Session lifetime: the command budget plus room for uploads and copy-back.
     timeout: options.timeoutMs + 5 * 60_000,
