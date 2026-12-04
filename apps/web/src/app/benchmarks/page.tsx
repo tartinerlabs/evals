@@ -39,6 +39,7 @@ async function Benchmarks() {
             <Link
               className="flex h-full flex-col gap-4 rounded-xl border border-neutral-200 p-6 hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600"
               href={`/benchmarks/${encodeURIComponent(benchmark.id)}`}
+              prefetch="navigation"
             >
               <div className="flex items-baseline justify-between gap-4">
                 <h2 className="text-xl font-semibold">{benchmark.id}</h2>
