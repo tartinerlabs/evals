@@ -1,2 +1,2 @@
 gitleaks git --staged --redact --verbose
-pnpm lint-staged
+pnpm lint-staged --config package.json

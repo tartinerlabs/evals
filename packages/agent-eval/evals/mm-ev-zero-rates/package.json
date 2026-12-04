@@ -1,0 +1,67 @@
+{
+  "name": "motormetrics",
+  "type": "module",
+  "version": "5.36.0",
+  "description": "Monorepo for MotorMetrics",
+  "author": "Ru Chern Chong <ruchern.chong@motormetrics.app>",
+  "license": "MIT",
+  "scripts": {
+    "build": "turbo build",
+    "dev": "turbo dev",
+    "lint": "turbo lint",
+    "format": "turbo format",
+    "typecheck": "turbo typecheck",
+    "start": "turbo start",
+    "test": "turbo test",
+    "test:affected": "turbo run test --affected",
+    "test:watch": "turbo test:watch",
+    "migrate": "turbo migrate",
+    "migrate:check": "turbo migrate:check",
+    "prepare": "husky",
+    "build:web": "turbo run @motormetrics/web#build",
+    "dev:web": "turbo run @motormetrics/web#dev",
+    "test:web": "turbo run @motormetrics/web#test",
+    "test:integration:web": "turbo run @motormetrics/web#test:integration",
+    "lint:web": "turbo run @motormetrics/web#lint",
+    "typecheck:web": "turbo run @motormetrics/web#typecheck",
+    "start:web": "turbo run @motormetrics/web#start",
+    "db:migrate": "turbo run @motormetrics/database#migrate",
+    "db:check": "turbo run @motormetrics/database#check",
+    "db:generate": "turbo run @motormetrics/database#generate",
+    "db:push": "turbo run @motormetrics/database#push",
+    "auth:generate": "turbo run auth:generate",
+    "knip": "knip"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.15",
+    "@commitlint/cli": "21.0.1",
+    "@commitlint/config-conventional": "21.0.1",
+    "@commitlint/types": "21.0.1",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "husky": "9.1.7",
+    "knip": "6.34.0",
+    "lint-staged": "17.0.4",
+    "portless": "0.15.5",
+    "turbo": "2.11.3",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "lint-staged": {
+    "*.{js,ts,tsx,jsx,json,jsonc}": [
+      "pnpm biome check --write --no-errors-on-unmatched"
+    ]
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.4.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "26.8.2",
+      "onFail": "download"
+    }
+  }
+}

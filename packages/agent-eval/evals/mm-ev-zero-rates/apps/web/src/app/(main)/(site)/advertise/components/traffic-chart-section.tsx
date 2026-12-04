@@ -1,0 +1,94 @@
+"use client";
+
+import { ChartTooltip, NumberValue } from "@heroui-pro/react";
+import { AreaChart } from "@heroui-pro/react/area-chart";
+import { SectionHead, SourceNote } from "@web/components/shared/overview";
+import type { DailyTraffic } from "@web/lib/posthog";
+
+/**
+ * The comp has no chart here, but the figures above it are real and this is
+ * where they came from, so it stays — restyled to the comp's bare treatment:
+ * the section head and the plot straight on the page, with no card.
+ */
+export function TrafficChartSection({ data }: { data: DailyTraffic[] }) {
+  if (data.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="flex flex-col gap-4">
+      <SectionHead
+        caption="Last 30 days · unique visitors per day"
+        eyebrow="Traffic"
+        title="Daily visitors"
+      />
+      <AreaChart data={data} height={300}>
+        <defs>
+          <linearGradient id="fillVisitors" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.3} />
+            <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <AreaChart.Grid vertical={false} />
+        <AreaChart.XAxis
+          dataKey="date"
+          tickLine={false}
+          axisLine={false}
+          tickFormatter={(value: string) => {
+            const date = new Date(value);
+            return date.toLocaleDateString("en-SG", {
+              day: "numeric",
+              month: "short",
+            });
+          }}
+        />
+        <AreaChart.YAxis tickLine={false} axisLine={false} />
+        <AreaChart.Tooltip
+          content={({ active, label, payload }) => {
+            if (!active || !payload?.length) return null;
+
+            const dateLabel = (() => {
+              if (typeof label !== "string") return label;
+
+              const date = new Date(label);
+              return date.toLocaleDateString("en-SG", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              });
+            })();
+
+            return (
+              <ChartTooltip>
+                <ChartTooltip.Header>{dateLabel}</ChartTooltip.Header>
+                {payload.map((entry) => (
+                  <ChartTooltip.Item key={String(entry.dataKey)}>
+                    <ChartTooltip.Indicator
+                      color={entry.color ?? entry.stroke}
+                    />
+                    <ChartTooltip.Label>{entry.name}</ChartTooltip.Label>
+                    <ChartTooltip.Value>
+                      <NumberValue
+                        locale="en-SG"
+                        maximumFractionDigits={0}
+                        value={Number(entry.value)}
+                      />
+                    </ChartTooltip.Value>
+                  </ChartTooltip.Item>
+                ))}
+              </ChartTooltip>
+            );
+          }}
+        />
+        <AreaChart.Area
+          dataKey="visitors"
+          type="monotone"
+          fill="url(#fillVisitors)"
+          stroke="var(--chart-1)"
+          strokeWidth={2}
+        />
+      </AreaChart>
+      <SourceNote>Source: site analytics.</SourceNote>
+    </section>
+  );
+}

@@ -21,7 +21,7 @@
     "prepare": "husky"
   },
   "lint-staged": {
-    "*": [
+    "!(packages/agent-eval/evals/**)": [
       "biome check --write --no-errors-on-unmatched"
     ]
   },

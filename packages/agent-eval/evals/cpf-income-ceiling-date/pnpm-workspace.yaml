@@ -1,0 +1,15 @@
+packages:
+  - .
+
+allowBuilds:
+  "@heroui-pro/react": false
+  "@zowe/secrets-for-zowe-sdk": false
+  core-js: false
+  esbuild: false
+  heroui-native-pro: false
+  heroui-pro: false
+  msw: false
+  protobufjs: false
+  sharp: false
+
+savePrefix: ""

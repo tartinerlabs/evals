@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+
+# Secrets detection - fail fast if secrets found
+gitleaks git --staged --redact --verbose
+
+# Lint staged files
+pnpm lint-staged
+
+# Type check
+pnpm typecheck

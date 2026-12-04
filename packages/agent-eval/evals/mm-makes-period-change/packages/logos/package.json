@@ -1,0 +1,32 @@
+{
+  "name": "@motormetrics/logos",
+  "description": "Car make logo storage and retrieval for MotorMetrics",
+  "version": "5.26.1",
+  "type": "module",
+  "author": "Ru Chern Chong <ruchern.chong@motormetrics.app>",
+  "license": "MIT",
+  "exports": {
+    "./config": "./src/config/index.ts",
+    "./types": "./src/types/index.ts",
+    "./services/blob": "./src/services/blob.ts",
+    "./services/manifest": "./src/services/manifest.ts",
+    "./services/scraper": "./src/services/scraper.ts",
+    "./utils/file-utils": "./src/utils/file-utils.ts",
+    "./utils/normalise-make": "./src/utils/normalise-make.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@motormetrics/utils": "workspace:*",
+    "@vercel/blob": "2.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "vitest": "catalog:"
+  }
+}

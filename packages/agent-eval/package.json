@@ -1,0 +1,13 @@
+{
+  "name": "@tartinerlabs/evals-agent-eval",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "eval": "mkdir -p results && node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local node_modules/@vercel/agent-eval/dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@vercel/agent-eval": "3.0.0"
+  }
+}

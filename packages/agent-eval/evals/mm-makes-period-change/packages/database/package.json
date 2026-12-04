@@ -1,0 +1,28 @@
+{
+  "name": "@motormetrics/database",
+  "description": "Database schema and migrations for MotorMetrics",
+  "version": "5.26.1",
+  "type": "module",
+  "author": "Ru Chern Chong <ruchern.chong@motormetrics.app>",
+  "license": "MIT",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./schema": "./src/schema/index.ts"
+  },
+  "scripts": {
+    "push": "drizzle-kit push",
+    "generate": "drizzle-kit generate",
+    "check": "drizzle-kit check",
+    "migrate": "drizzle-kit migrate",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.1.0",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "drizzle-kit": "catalog:"
+  }
+}

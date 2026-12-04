@@ -1,0 +1,123 @@
+import { Typography } from "@heroui/react";
+import { loadMakeRows } from "@web/app/(main)/(dashboard)/cars/makes/components/make-rows";
+import { loadSearchParams } from "@web/app/(main)/(dashboard)/cars/makes/search-params";
+import {
+  type DonutSegment,
+  donutArcs,
+  RING_RADIUS,
+} from "@web/utils/charts/donut-arcs";
+import type { SearchParams } from "nuqs/server";
+
+/** How many makes the ring breaks out before folding the rest together. */
+const LEADERS = 5;
+
+/**
+ * The "Concentration" block: the top five makes against the rest, drawn as a
+ * gapped ring with its legend beside it.
+ */
+export async function ConcentrationCard({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const { fuel, range } = await loadSearchParams(searchParams);
+  const { rows, total } = await loadMakeRows(range, fuel);
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const leaders = rows.slice(0, LEADERS);
+  const rest = rows.slice(LEADERS).reduce((sum, row) => sum + row.count, 0);
+
+  const segments: DonutSegment[] = leaders.map((row, index) => ({
+    color: `var(--chart-${index + 1})`,
+    label: row.make,
+    value: row.count,
+  }));
+  if (rest > 0) {
+    segments.push({
+      color: "var(--chart-6)",
+      label: "All other makes",
+      value: rest,
+    });
+  }
+
+  const leadersTotal = leaders.reduce((sum, row) => sum + row.count, 0);
+  const leadersShare = total > 0 ? (leadersTotal / total) * 100 : 0;
+  const ringTotal = total || 1;
+  // The leaders plus the folded tail cover every row, so the segments sum to
+  // `total`.
+  const arcs = donutArcs(segments);
+
+  return (
+    <div className="flex flex-col gap-[18px]">
+      <div className="flex flex-col gap-2.5">
+        <Typography.Paragraph className="font-semibold text-muted-strong text-xl">
+          Concentration
+        </Typography.Paragraph>
+        <Typography.Paragraph className="font-medium" color="muted">
+          Top five makes against the rest
+        </Typography.Paragraph>
+      </div>
+
+      <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-9">
+        <div className="relative size-[172px] shrink-0">
+          <svg className="block size-full" role="img" viewBox="0 0 190 190">
+            <title>Share of registrations held by the five largest makes</title>
+            <g transform="rotate(-90 95 95)">
+              {arcs.map((arc) => (
+                <circle
+                  cx={95}
+                  cy={95}
+                  fill="none"
+                  key={arc.key}
+                  r={RING_RADIUS}
+                  stroke={arc.color}
+                  strokeDasharray={arc.dashArray}
+                  strokeDashoffset={arc.dashOffset}
+                  strokeLinecap="round"
+                  strokeWidth={24}
+                />
+              ))}
+            </g>
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5">
+            <span className="font-extrabold text-[33px] tabular-nums leading-none tracking-tight">
+              {leadersShare.toFixed(0)}%
+            </span>
+            <Typography.Paragraph
+              className="font-semibold"
+              color="muted"
+              size="sm"
+            >
+              top five share
+            </Typography.Paragraph>
+          </div>
+        </div>
+
+        <ul className="flex min-w-0 flex-1 flex-col gap-2.5">
+          {segments.map((segment) => (
+            <li className="flex items-center gap-2.5" key={segment.label}>
+              <span
+                aria-hidden
+                className="size-[11px] shrink-0 rounded-full"
+                style={{ background: segment.color }}
+              />
+              <Typography.Paragraph
+                className="font-semibold text-[15.5px] text-foreground/85"
+                size="sm"
+                truncate
+              >
+                {segment.label}
+              </Typography.Paragraph>
+              <span className="ml-auto shrink-0 font-extrabold text-[15.5px] tabular-nums">
+                {((segment.value / ringTotal) * 100).toFixed(1)}%
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

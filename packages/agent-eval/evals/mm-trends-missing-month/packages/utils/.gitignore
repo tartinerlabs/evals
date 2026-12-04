@@ -1,0 +1,8 @@
+# Build outputs
+dist/
+
+# Testing
+coverage/
+
+# Cache
+*.tsbuildinfo
