@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import type { Record } from "./config.ts";
 import {
   createRun,
+  dropPValue,
   listRecords,
   outcome,
   passAt1,
@@ -12,6 +13,7 @@ import {
   regressions,
   runDirectory,
   saveRecord,
+  setupChanges,
   strip,
 } from "./history.ts";
 
@@ -59,33 +61,90 @@ test("pass@1 averages per-task pass rates and ignores errors", () => {
   expect(passAt1([attempt("a", "running")]).rate).toBeUndefined();
 });
 
-test("regressions flag lower pass rates for setups in both runs", () => {
+test("regressions flag only drops unlikely to be noise", () => {
   const attempt = (setup: string, task: string, status: string) => ({
     setup: { id: setup },
     task: { id: task },
     status,
   });
+  const many = (setup: string, task: string, pass: number, fail: number) => [
+    ...Array.from({ length: pass }, () => attempt(setup, task, "pass")),
+    ...Array.from({ length: fail }, () => attempt(setup, task, "fail")),
+  ];
   const baseline = [
-    attempt("x", "a", "pass"),
-    attempt("x", "b", "pass"),
-    attempt("y", "a", "fail"),
-    attempt("gone", "a", "pass"),
+    ...many("x", "a", 10, 0),
+    ...many("x", "b", 10, 0),
+    ...many("y", "a", 0, 10),
+    ...many("gone", "a", 10, 0),
   ];
   expect(regressions(baseline, baseline)).toEqual([]);
+  // One unlucky attempt in ten is noise, not a regression.
+  expect(
+    regressions(baseline, [...many("x", "a", 10, 0), ...many("x", "b", 9, 1)]),
+  ).toEqual([]);
+  // Every attempt erroring leaves nothing to score, which is always flagged.
   expect(
     regressions(baseline, [
-      attempt("x", "a", "pass"),
-      attempt("x", "b", "error"),
-      attempt("y", "a", "pass"),
-      attempt("new", "a", "fail"),
+      ...many("x", "a", 10, 0),
+      ...Array.from({ length: 10 }, () => attempt("x", "b", "error")),
+      ...many("y", "a", 10, 0),
+      ...many("new", "a", 0, 10),
     ]),
   ).toEqual(["x / b: 100.0% → unavailable"]);
   expect(
-    regressions(baseline, [
-      attempt("x", "a", "pass"),
-      attempt("x", "b", "fail"),
+    regressions(baseline, [...many("x", "a", 10, 0), ...many("x", "b", 0, 10)]),
+  ).toEqual([
+    "x: pass@1 100.0% → 50.0% (p=0.000)",
+    "x / b: 100.0% → 0.0% (p=0.000)",
+  ]);
+});
+
+test("the drop p-value matches a one-sided Fisher exact test", () => {
+  expect(
+    dropPValue({ pass: 2, scored: 2 }, { pass: 1, scored: 2 }),
+  ).toBeCloseTo(0.5, 10);
+  // 8/10 → 3/10: scipy.stats.fisher_exact([[3, 7], [8, 2]], "less") ≈ 0.0349.
+  expect(
+    dropPValue({ pass: 8, scored: 10 }, { pass: 3, scored: 10 }),
+  ).toBeCloseTo(0.0349, 4);
+  expect(
+    dropPValue({ pass: 5, scored: 10 }, { pass: 5, scored: 10 }),
+  ).toBeGreaterThan(0.5);
+});
+
+test("setupChanges names setups whose model, level, harness, or image moved", () => {
+  const record = (
+    id: string,
+    setup: { model?: string; reasoning?: string; harnessVersion?: string },
+    agentImage = "sha256:a",
+  ) => ({
+    agentImage,
+    setup: {
+      id,
+      provider: "anthropic",
+      model: "claude-opus-5-5",
+      harness: "claude-code",
+      harnessVersion: "1",
+      reasoning: "medium",
+      command: ["claude"] as const,
+      ...setup,
+    },
+  });
+  expect(
+    setupChanges([record("opus", {}), record("opus", {}), record("other", {})]),
+  ).toEqual([]);
+  expect(
+    setupChanges([
+      record("opus", {}),
+      record("opus", { reasoning: "high" }),
+      record("sonnet", { model: "claude-sonnet-5-5" }),
+      record(
+        "sonnet",
+        { model: "claude-sonnet-5-5", harnessVersion: "2" },
+        "sha256:b",
+      ),
     ]),
-  ).toEqual(["x: pass@1 100.0% → 50.0%", "x / b: 100.0% → 0.0%"]);
+  ).toEqual(["opus (reasoning)", "sonnet (harnessVersion, image)"]);
 });
 
 test("strip hides prompt text but keeps protocols comparable", () => {
