@@ -11,6 +11,7 @@ import {
   protocol,
   regressions,
   runDirectory,
+  setupChanges,
   strip,
 } from "./history.ts";
 import { report } from "./report.ts";
@@ -98,6 +99,11 @@ async function main() {
           throw new Error(
             `Task ${group[0].task.id} used different settings, budgets, or verifiers across these runs. Use eval:show to inspect the settings.`,
           );
+      const changed = setupChanges(records);
+      if (changed.length)
+        throw new Error(
+          `These setups changed across the runs: ${changed.join("; ")}. Give a changed setup a new ID so its history stays separate.`,
+        );
       const rows = [
         ...Map.groupBy(
           records,

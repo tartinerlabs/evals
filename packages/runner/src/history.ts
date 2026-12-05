@@ -52,39 +52,128 @@ export function passAt1(
 
 type Scored = { task: { id: string }; setup: { id: string }; status: string };
 
-// Regressions from a baseline to a candidate experiment run, for each setup
-// that ran in both: a lower pass@1, or a task whose pass rate fell. A task that
-// had scored attempts in the baseline but none in the candidate (every attempt
-// errored) counts as a regression too.
+// One-sided Fisher exact test: the chance of the candidate passing `after` or
+// fewer of its scored attempts if both runs shared one pass rate.
+export function dropPValue(
+  before: { pass: number; scored: number },
+  after: { pass: number; scored: number },
+) {
+  const logFactorial = (n: number) => {
+    let sum = 0;
+    for (let i = 2; i <= n; i++) sum += Math.log(i);
+    return sum;
+  };
+  const choose = (n: number, k: number) =>
+    logFactorial(n) - logFactorial(k) - logFactorial(n - k);
+  const passes = before.pass + after.pass;
+  const total = before.scored + after.scored;
+  let p = 0;
+  for (let k = Math.max(0, passes - before.scored); k <= after.pass; k++)
+    p += Math.exp(
+      choose(after.scored, k) +
+        choose(before.scored, passes - k) -
+        choose(total, passes),
+    );
+  return Math.min(1, p);
+}
+
+// Drops in pass rate unlikely to be noise. A setup is flagged when its pooled
+// pass count falls with p < alpha; a task when p < alpha / task count, so
+// checking many tasks does not multiply false alarms. A setup or task that had
+// scored attempts in the baseline but none in the candidate is always flagged.
 export function regressions(
   baseline: readonly Scored[],
   candidate: readonly Scored[],
+  alpha = 0.05,
 ) {
   const found: string[] = [];
   const percent = (rate: number) => `${(rate * 100).toFixed(1)}%`;
+  const counts = (attempts: readonly Scored[]) => {
+    const scored = attempts.filter(({ status }) =>
+      ["pass", "fail", "timeout"].includes(status),
+    );
+    return {
+      pass: scored.filter(({ status }) => status === "pass").length,
+      scored: scored.length,
+    };
+  };
   const bySetup = (attempts: readonly Scored[]) =>
     Map.groupBy(attempts, ({ setup }) => setup.id);
+  const tasks = (attempts: readonly Scored[]) =>
+    Map.groupBy(attempts, ({ task }) => task.id);
+  const check = (
+    label: string,
+    was: readonly Scored[],
+    now: readonly Scored[],
+    level: number,
+  ) => {
+    const old = passAt1(was).rate;
+    const rate = passAt1(now).rate;
+    if (old === undefined) return;
+    if (rate === undefined) {
+      found.push(`${label} ${percent(old)} → unavailable`);
+      return;
+    }
+    if (rate >= old) return;
+    const p = dropPValue(counts(was), counts(now));
+    if (p < level)
+      found.push(
+        `${label} ${percent(old)} → ${percent(rate)} (p=${p.toFixed(3)})`,
+      );
+  };
   const before = bySetup(baseline);
   for (const [setup, after] of bySetup(candidate)) {
     const was = before.get(setup);
     if (!was) continue;
-    const old = passAt1(was).rate;
-    const now = passAt1(after).rate;
-    if (old !== undefined && (now === undefined || now < old))
-      found.push(
-        `${setup}: pass@1 ${percent(old)} → ${now === undefined ? "unavailable" : percent(now)}`,
-      );
-    const tasks = (attempts: readonly Scored[]) =>
-      Map.groupBy(attempts, ({ task }) => task.id);
+    check(`${setup}: pass@1`, was, after, alpha);
+    const baseTasks = tasks(was);
     const latest = tasks(after);
-    for (const [task, attempts] of tasks(was)) {
-      const oldRate = passAt1(attempts).rate;
-      const newRate = passAt1(latest.get(task) ?? []).rate;
-      if (oldRate !== undefined && (newRate === undefined || newRate < oldRate))
-        found.push(
-          `${setup} / ${task}: ${percent(oldRate)} → ${newRate === undefined ? "unavailable" : percent(newRate)}`,
-        );
-    }
+    for (const [task, attempts] of baseTasks)
+      check(
+        `${setup} / ${task}:`,
+        attempts,
+        latest.get(task) ?? [],
+        alpha / baseTasks.size,
+      );
+  }
+  return found;
+}
+
+// What identifies a setup: changing any of these under the same setup ID would
+// make a comparison measure the change rather than drift.
+const setupFields = [
+  "provider",
+  "model",
+  "reasoning",
+  "harness",
+  "harnessVersion",
+  "command",
+  "network",
+  "env",
+] as const;
+
+// Setup IDs whose model, reasoning level, harness, or agent image differ
+// across the given records, with the fields that changed.
+export function setupChanges(
+  records: readonly {
+    setup: Pick<Record["setup"], "id" | (typeof setupFields)[number]>;
+    agentImage: string;
+  }[],
+) {
+  const found: string[] = [];
+  for (const [id, group] of Map.groupBy(records, ({ setup }) => setup.id)) {
+    const changed = [
+      ...setupFields.filter(
+        (field) =>
+          new Set(
+            group.map(({ setup }) => JSON.stringify(setup[field] ?? null)),
+          ).size > 1,
+      ),
+      ...(new Set(group.map(({ agentImage }) => agentImage)).size > 1
+        ? ["image"]
+        : []),
+    ];
+    if (changed.length) found.push(`${id} (${changed.join(", ")})`);
   }
   return found;
 }
