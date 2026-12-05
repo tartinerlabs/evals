@@ -2,6 +2,7 @@ import {
   passAt1,
   protocol,
   regressions,
+  setupChanges,
 } from "@tartinerlabs/evals-runner/history.ts";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -64,6 +65,9 @@ async function Comparison({
           across these runs.
         </p>
       );
+  const changed = setupChanges(all);
+  if (changed.length)
+    return <p>These setups changed across the runs: {changed.join("; ")}.</p>;
   const rows = [
     ...Map.groupBy(
       all,
