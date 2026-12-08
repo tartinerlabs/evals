@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
-      "env": ["DATABASE_URL"]
+      "env": ["DATABASE_URL", "DATABASE_URL_UNPOOLED"]
     }
   }
 }
