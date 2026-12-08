@@ -4,7 +4,8 @@
   "tasks": {
     "build": {
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
-      "env": ["DATABASE_URL", "DATABASE_URL_UNPOOLED"]
+      "env": ["DATABASE_URL", "DATABASE_URL_UNPOOLED"],
+      "passThroughEnv": ["REVALIDATE_SECRET"]
     }
   }
 }
