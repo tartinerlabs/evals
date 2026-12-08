@@ -13,6 +13,13 @@
       "skillPath": "skills/portless/SKILL.md",
       "source": "vercel-labs/portless",
       "sourceType": "github"
+    },
+    "turborepo": {
+      "commit": "3af5e977a3d47d357e170a3413dadc1d1e2898a3",
+      "computedHash": "49bb6427015253ce5d93f15dfa6c9ade3f8528f0fbe54769b6da1e1458f058d4",
+      "skillPath": "skills/turborepo/SKILL.md",
+      "source": "vercel/turborepo",
+      "sourceType": "github"
     }
   },
   "version": 2
